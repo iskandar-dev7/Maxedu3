@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f5f7fc">
+  <title>Admin paneli — MAX EDU</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="admin.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+  <script src="supabase-config.js" defer></script>
+  <script src="supabase-client.js" defer></script>
+  <script src="admin.js" defer></script>
+</head>
+<body>
+  <header class="admin-header">
+    <a class="admin-brand" href="index.html" aria-label="MAX EDU saytiga qaytish">
+      <span class="admin-brand-mark" aria-hidden="true">M</span>
+      <span>
+        <strong>MAX <span>EDU</span></strong>
+        <small>Boshqaruv paneli</small>
+      </span>
+    </a>
+    <div class="admin-header-actions">
+      <button class="logout-button" id="admin-logout" type="button" hidden>Chiqish</button>
+      <a class="return-link" href="index.html">
+        <span aria-hidden="true">←</span>
+        Saytga qaytish
+      </a>
+    </div>
+  </header>
+
+  <main class="login-shell" id="login-screen">
+    <section class="login-card" aria-labelledby="login-title">
+      <span class="login-mark" aria-hidden="true">M</span>
+      <p class="eyebrow">MAX EDU · ADMIN</p>
+      <h1 id="login-title">Hisobni kiriting</h1>
+      <p class="login-description">Supabase Auth hisobingizning email manzili va parolini kiriting.</p>
+
+      <form class="login-form" id="login-form">
+        <label>
+          Email
+          <input id="admin-email" name="email" type="email" autocomplete="username" placeholder="admin@example.com" required>
+        </label>
+        <label>
+          Parol
+          <input id="admin-password" name="password" type="password" autocomplete="current-password" required>
+        </label>
+        <p class="login-error" id="login-error" role="alert" hidden></p>
+        <button class="login-submit" type="submit">Kirish</button>
+      </form>
+
+      <p class="login-security-note">Kirish huquqi Supabase Auth va profiles jadvalidagi admin roli orqali tekshiriladi.</p>
+    </section>
+  </main>
+
+  <main class="admin-layout" id="admin-app" hidden>
+    <aside class="admin-sidebar">
+      <p class="sidebar-label">BOSHQARUV</p>
+      <nav class="admin-tabs" aria-label="Admin bo‘limlari">
+        <button class="admin-tab is-active" type="button" data-view="students" aria-controls="students-view" aria-current="page">
+          <span class="tab-icon" aria-hidden="true">♙</span>
+          O‘quvchilar
+        </button>
+        <button class="admin-tab" type="button" data-view="courses" aria-controls="courses-view">
+          <span class="tab-icon" aria-hidden="true">▤</span>
+          Fanlar
+        </button>
+        <button class="admin-tab" type="button" data-view="attendance" aria-controls="attendance-view">
+          <span class="tab-icon" aria-hidden="true">✓</span>
+          Davomat
+        </button>
+        <button class="admin-tab" type="button" data-view="payments" aria-controls="payments-view">
+          <span class="tab-icon" aria-hidden="true">₊</span>
+          To‘lovlar
+        </button>
+        <button class="admin-tab" type="button" data-view="reviews" aria-controls="reviews-view">
+          <span class="tab-icon" aria-hidden="true">★</span>
+          Fikrlar
+        </button>
+      </nav>
+      <div class="sidebar-note">
+        <span class="note-icon" aria-hidden="true">i</span>
+        <p>Fanlar, ustozlar, o‘quvchilar, davomat, to‘lov va fikrlarni boshqaring.</p>
+      </div>
+    </aside>
+
+    <div class="admin-content">
+      <div class="page-heading">
+        <div>
+          <p class="eyebrow">MAX EDU · ADMIN</p>
+          <h1 id="page-title">O‘quvchilar</h1>
+          <p class="page-description">Fanlar, ustozlar, o‘quvchilar, davomat, to‘lovlar va foydalanuvchilar fikrini boshqaring.</p>
+        </div>
+        <span class="local-badge"><span aria-hidden="true"></span> Supabase</span>
+      </div>
+
+      <p class="admin-status" id="admin-status" role="status" aria-live="polite"></p>
+
+      <div class="stats-grid" aria-label="Umumiy ko‘rsatkichlar">
+        <article class="stat-card">
+          <span class="stat-label">Jami o‘quvchilar</span>
+          <strong class="stat-value" id="stat-students">0</strong>
+          <span class="stat-note">Barcha fanlar bo‘yicha</span>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">Bugun kelganlar</span>
+          <strong class="stat-value" id="stat-attendance">0</strong>
+          <span class="stat-note">Keldi yoki kechikdi</span>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">To‘lov kutilmoqda</span>
+          <strong class="stat-value" id="stat-unpaid">0</strong>
+          <span class="stat-note">Joriy oy bo‘yicha</span>
+        </article>
+      </div>
+
+      <section class="admin-view" id="courses-view" aria-labelledby="courses-title" hidden>
+        <div class="view-heading">
+          <div>
+            <h2 id="courses-title">Fanlar va ustozlar</h2>
+            <p>Har bir fan uchun ustoz qo‘shing. Saqlangan ustozlar saytning fan sahifasida ko‘rinadi.</p>
+          </div>
+        </div>
+        <div class="course-admin-list" id="course-admin-list"></div>
+        <p class="empty-state" id="courses-empty" hidden>Nashr qilingan fanlar topilmadi.</p>
+      </section>
+
+      <section class="admin-view" id="students-view" aria-labelledby="students-title">
+        <div class="view-heading">
+          <div>
+            <h2 id="students-title">O‘quvchilar ro‘yxati</h2>
+            <p>Yangi o‘quvchi qo‘shing yoki fan bo‘yicha ro‘yxatni ko‘ring.</p>
+          </div>
+        </div>
+
+        <form class="panel add-student-form" id="student-form">
+          <div class="panel-title">
+            <span class="panel-icon add-icon" aria-hidden="true">+</span>
+            <div>
+              <h3>O‘quvchi qo‘shish</h3>
+              <p>O‘quvchini fanlardan biriga biriktiring.</p>
+            </div>
+          </div>
+          <div class="form-grid">
+            <label>
+              O‘quvchi ismi
+              <input id="student-name" name="name" type="text" maxlength="80" placeholder="Ism va familiya" required>
+            </label>
+            <label>
+              Telefon raqami <span>(ixtiyoriy)</span>
+              <input id="student-phone" name="phone" type="tel" maxlength="24" placeholder="+998 90 123 45 67">
+            </label>
+            <label>
+              Fan
+              <select id="student-course" name="courseId" required>
+                <option value="">Fanni tanlang</option>
+              </select>
+            </label>
+            <button class="primary-button add-student-submit" type="submit">O‘quvchini qo‘shish</button>
+          </div>
+        </form>
+
+        <div class="panel table-panel">
+          <div class="table-toolbar">
+            <div>
+              <h3>Ro‘yxat</h3>
+              <p id="student-count-label">0 nafar o‘quvchi</p>
+            </div>
+            <label class="filter-label">
+              <span>Fan bo‘yicha</span>
+              <select id="student-course-filter">
+                <option value="all">Barcha fanlar</option>
+              </select>
+            </label>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">O‘quvchi</th>
+                  <th scope="col">Telefon</th>
+                  <th scope="col">Fan</th>
+                  <th scope="col">Amal</th>
+                </tr>
+              </thead>
+              <tbody id="student-rows"></tbody>
+            </table>
+            <p class="empty-state" id="students-empty" hidden>Hozircha o‘quvchilar yo‘q. Birinchi o‘quvchini qo‘shing.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="admin-view" id="attendance-view" aria-labelledby="attendance-title" hidden>
+        <div class="view-heading">
+          <div>
+            <h2 id="attendance-title">Davomat</h2>
+            <p>Har bir o‘quvchi uchun kunlik davomat holatini belgilang.</p>
+          </div>
+          <label class="toolbar-field">
+            Sana
+            <input id="attendance-date" type="date">
+          </label>
+        </div>
+        <div class="panel table-panel">
+          <div class="table-toolbar">
+            <div>
+              <h3>Davomat ro‘yxati</h3>
+              <p>Holatni tanlab, saqlash tugmasini bosing.</p>
+            </div>
+            <label class="filter-label">
+              <span>Fan bo‘yicha</span>
+              <select id="attendance-course-filter">
+                <option value="all">Barcha fanlar</option>
+              </select>
+            </label>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">O‘quvchi</th>
+                  <th scope="col">Fan</th>
+                  <th scope="col">Davomat holati</th>
+                  <th scope="col">Amal</th>
+                </tr>
+              </thead>
+              <tbody id="attendance-rows"></tbody>
+            </table>
+            <p class="empty-state" id="attendance-empty" hidden>Bu fan bo‘yicha o‘quvchilar topilmadi.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="admin-view" id="payments-view" aria-labelledby="payments-title" hidden>
+        <div class="view-heading">
+          <div>
+            <h2 id="payments-title">Oylik to‘lovlar</h2>
+            <p>Har bir o‘quvchi uchun oylik to‘lov summasi va holatini kiriting.</p>
+          </div>
+          <label class="toolbar-field">
+            Oy
+            <input id="payment-month" type="month">
+          </label>
+        </div>
+        <div class="panel table-panel">
+          <div class="table-toolbar">
+            <div>
+              <h3>To‘lovlar ro‘yxati</h3>
+              <p>Summani kiriting va to‘lov holatini belgilang.</p>
+            </div>
+            <label class="filter-label">
+              <span>Fan bo‘yicha</span>
+              <select id="payment-course-filter">
+                <option value="all">Barcha fanlar</option>
+              </select>
+            </label>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">O‘quvchi</th>
+                  <th scope="col">Fan</th>
+                  <th scope="col">Summa (so‘m)</th>
+                  <th scope="col">Holat</th>
+                  <th scope="col">Amal</th>
+                </tr>
+              </thead>
+              <tbody id="payment-rows"></tbody>
+            </table>
+            <p class="empty-state" id="payments-empty" hidden>Bu fan bo‘yicha o‘quvchilar topilmadi.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="admin-view" id="reviews-view" aria-labelledby="reviews-title" hidden>
+        <div class="view-heading">
+          <div>
+            <h2 id="reviews-title">Foydalanuvchilar fikri</h2>
+            <p>Fikrlarni ko‘rib chiqing, saytda ko‘rinishini tasdiqlang yoki olib tashlang.</p>
+          </div>
+        </div>
+        <div class="panel table-panel">
+          <div class="table-toolbar">
+            <div>
+              <h3>Fikrlar ro‘yxati</h3>
+              <p>Faqat tasdiqlangan fikrlar ommaviy saytda ko‘rinadi.</p>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Ism</th>
+                  <th scope="col">Baho</th>
+                  <th scope="col">Fikr</th>
+                  <th scope="col">Holat</th>
+                  <th scope="col">Amal</th>
+                </tr>
+              </thead>
+              <tbody id="review-rows"></tbody>
+            </table>
+            <p class="empty-state" id="reviews-admin-empty" hidden>Hozircha yangi fikrlar yo‘q.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="admin-footer">
+    <span>© 2026 MAX EDU</span>
+    <span>Admin panel · himoyalangan Supabase ma’lumotlari</span>
+  </footer>
+</body>
+</html>

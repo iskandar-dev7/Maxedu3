@@ -1,0 +1,8 @@
+[functions.create-click-payment]
+verify_jwt = false
+
+[functions.check-click-payment]
+verify_jwt = false
+
+[functions.click-shop-api]
+verify_jwt = false
