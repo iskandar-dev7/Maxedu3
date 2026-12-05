@@ -89,8 +89,8 @@ Deno.serve(async (request) => {
     }
 
     const amountUzs = Number(course.price_uzs);
-    if (!Number.isSafeInteger(amountUzs) || amountUzs !== 300000) {
-      console.error("The selected course does not have the configured 300000 UZS price.");
+    if (!Number.isSafeInteger(amountUzs) || amountUzs !== 350000) {
+      console.error("The selected course does not have the configured 350000 UZS price.");
       return jsonResponse({ error: "The course price is not configured correctly." }, 409);
     }
 

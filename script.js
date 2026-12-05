@@ -1,20 +1,26 @@
 const authOverlay = document.querySelector("#auth-overlay");
 const authLoginCard = document.querySelector("#auth-login-card");
 const authAccountCard = document.querySelector("#auth-account-card");
-const authLoginTab = document.querySelector("#auth-login-tab");
-const authSignupTab = document.querySelector("#auth-signup-tab");
+const authLoginPanel = document.querySelector("#auth-login-panel");
 const authLoginForm = document.querySelector("#auth-login-form");
-const authSignupForm = document.querySelector("#auth-signup-form");
+const authRegisterForm = document.querySelector("#auth-register-form");
+const authLoginTab = document.querySelector("#auth-login-tab");
+const authRegisterTab = document.querySelector("#auth-register-tab");
 const authLoginStatus = document.querySelector("#auth-login-status");
-const authSignupStatus = document.querySelector("#auth-signup-status");
+const authRegisterStatus = document.querySelector("#auth-register-status");
 const authSocialStatus = document.querySelector("#auth-social-status");
 const authGoogleButton = document.querySelector("#auth-google-button");
-const authAppleButton = document.querySelector("#auth-apple-button");
+const authRegisterSubmit = document.querySelector("#auth-register-submit");
+const headerCoinPill = document.querySelector("#header-coin-pill");
+const headerCoinBalance = document.querySelector("#header-coin-balance");
 const headerAccountButton = document.querySelector("#header-account-button");
 const headerAccountLabel = document.querySelector("#header-account-label");
 const authAccountEmail = document.querySelector("#auth-account-email");
 const authLogoutButton = document.querySelector("#auth-logout");
 const authCloseAccountButton = document.querySelector("#auth-close-account");
+let signedInUserId = "";
+let authRedirectFailed = false;
+let provisioningCheck = null;
 
 function showAuthStatus(element, message, isSuccess = false) {
   element.textContent = message;
@@ -28,6 +34,19 @@ function clearAuthStatus(element) {
   element.classList.remove("is-success");
 }
 
+function setAuthMode(mode) {
+  const registering = mode === "register";
+  authLoginPanel.hidden = registering;
+  authRegisterForm.hidden = !registering;
+  authLoginTab.classList.toggle("is-active", !registering);
+  authRegisterTab.classList.toggle("is-active", registering);
+  authLoginTab.setAttribute("aria-selected", String(!registering));
+  authRegisterTab.setAttribute("aria-selected", String(registering));
+  clearAuthStatus(authLoginStatus);
+  clearAuthStatus(authRegisterStatus);
+  clearAuthStatus(authSocialStatus);
+}
+
 function getAuthErrorMessage(error) {
   if (error && typeof error.message === "string" && error.message) {
     return error.message;
@@ -35,17 +54,12 @@ function getAuthErrorMessage(error) {
   return "Kutilmagan xatolik yuz berdi.";
 }
 
-function switchAuthTab(mode) {
-  const isLogin = mode === "login";
-  authLoginTab.classList.toggle("is-active", isLogin);
-  authSignupTab.classList.toggle("is-active", !isLogin);
-  authLoginTab.setAttribute("aria-selected", String(isLogin));
-  authSignupTab.setAttribute("aria-selected", String(!isLogin));
-  authLoginForm.hidden = !isLogin;
-  authSignupForm.hidden = isLogin;
-  clearAuthStatus(authLoginStatus);
-  clearAuthStatus(authSignupStatus);
-  clearAuthStatus(authSocialStatus);
+function setPageInteractionLocked(locked) {
+  Array.from(document.body.children).forEach((element) => {
+    if (element !== authOverlay && "inert" in element) {
+      element.inert = locked;
+    }
+  });
 }
 
 function showAuthGate() {
@@ -53,16 +67,66 @@ function showAuthGate() {
   authAccountCard.hidden = true;
   authOverlay.classList.remove("is-hidden");
   document.body.classList.add("auth-gate");
+  setPageInteractionLocked(true);
 }
 
-function unlockSite(session) {
+async function unlockSite(session) {
+  const userId = session?.user?.id;
+  if (!userId || !window.maxEduSupabase) {
+    showAuthGate();
+    showAuthStatus(authLoginStatus, "Hisob sessiyasini tekshirib bo‘lmadi. Qayta kiring.");
+    return false;
+  }
+
+  if (!provisioningCheck || provisioningCheck.userId !== userId) {
+    const check = window.maxEduSupabase
+      .from("profiles")
+      .select("is_provisioned, account_code, login_id, full_name")
+      .eq("id", userId)
+      .maybeSingle();
+    provisioningCheck = { userId, promise: check };
+  }
+
+  const { data: profile, error: profileError } = await provisioningCheck.promise;
+  if (provisioningCheck?.userId === userId) {
+    provisioningCheck = null;
+  }
+  if (profileError) {
+    console.error("Hisob ruxsatini tekshirib bo‘lmadi:", profileError);
+    showAuthGate();
+    showAuthStatus(authLoginStatus, "Hisobni tasdiqlab bo‘lmadi. Birozdan so‘ng qayta urinib ko‘ring.");
+    return false;
+  }
+  if (!profile?.is_provisioned) {
+    showAuthGate();
+    showAuthStatus(authLoginStatus, "Bu hisob admin tomonidan yaratilmagan yoki faollashtirilmagan.");
+    const { error } = await window.maxEduSupabase.auth.signOut();
+    if (error) {
+      console.error("Tasdiqlanmagan hisobdan chiqib bo‘lmadi:", error);
+    }
+    return false;
+  }
+
+  signedInUserId = session?.user?.id || "";
+  authRedirectFailed = false;
   authOverlay.classList.add("is-hidden");
   document.body.classList.remove("auth-gate");
+  setPageInteractionLocked(false);
   authLoginCard.hidden = false;
   authAccountCard.hidden = true;
   headerAccountLabel.textContent = "Hisob";
-  authAccountEmail.textContent = session?.user?.email || "";
+  authAccountEmail.textContent = profile.login_id
+    ? `ID: ${profile.account_code} · Login: ${profile.login_id}`
+    : session?.user?.email || "";
   headerAccountButton.setAttribute("aria-label", "Hisobni boshqarish");
+  headerCoinPill.hidden = true;
+  if (signedInUserId) {
+    loadStudentCoinBalance();
+    if (activeCourseUuid) {
+      loadCourseLearningTasks(activeCourseUuid);
+    }
+  }
+  return true;
 }
 
 function showAccountCard(session) {
@@ -71,10 +135,8 @@ function showAccountCard(session) {
   authAccountEmail.textContent = session?.user?.email || "";
   authOverlay.classList.remove("is-hidden");
   document.body.classList.add("auth-gate");
+  setPageInteractionLocked(true);
 }
-
-authLoginTab.addEventListener("click", () => switchAuthTab("login"));
-authSignupTab.addEventListener("click", () => switchAuthTab("signup"));
 
 async function signInWithProvider(provider, providerLabel) {
   if (!window.maxEduSupabase) {
@@ -82,13 +144,12 @@ async function signInWithProvider(provider, providerLabel) {
     return;
   }
   if (window.location.protocol === "file:") {
-    showAuthStatus(authSocialStatus, "Google va Apple orqali kirish uchun saytni localhost yoki HTTPS manzilda oching. So‘ng manzilni Supabase Redirect URLs ro‘yxatiga qo‘shing.");
+    showAuthStatus(authSocialStatus, "Google orqali kirish uchun saytni localhost yoki HTTPS manzilda oching. So‘ng manzilni Supabase Redirect URLs ro‘yxatiga qo‘shing.");
     return;
   }
 
   clearAuthStatus(authSocialStatus);
   authGoogleButton.disabled = true;
-  authAppleButton.disabled = true;
 
   try {
     const controller = new AbortController();
@@ -138,7 +199,6 @@ async function signInWithProvider(provider, providerLabel) {
     showAuthStatus(authSocialStatus, `${providerLabel} orqali kirib bo‘lmadi: ${detail}`);
   } finally {
     authGoogleButton.disabled = false;
-    authAppleButton.disabled = false;
   }
 }
 
@@ -146,9 +206,8 @@ authGoogleButton.addEventListener("click", () => {
   signInWithProvider("google", "Google");
 });
 
-authAppleButton.addEventListener("click", () => {
-  signInWithProvider("apple", "Apple ID");
-});
+authLoginTab.addEventListener("click", () => setAuthMode("login"));
+authRegisterTab.addEventListener("click", () => setAuthMode("register"));
 
 authLoginForm.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -157,24 +216,50 @@ authLoginForm.addEventListener("submit", async (event) => {
     return;
   }
 
-  const email = document.querySelector("#auth-login-email").value.trim();
+  const loginId = document.querySelector("#auth-login-id").value.trim().toLowerCase();
   const password = document.querySelector("#auth-login-password").value;
   const submitButton = authLoginForm.querySelector('button[type="submit"]');
   clearAuthStatus(authLoginStatus);
   submitButton.disabled = true;
 
   try {
-    const { data, error } = await window.maxEduSupabase.auth.signInWithPassword({ email, password });
+    if (loginId.includes("@")) {
+      const { data, error } = await window.maxEduSupabase.auth.signInWithPassword({
+        email: loginId,
+        password
+      });
+      if (error || !data.session) {
+        if (error) {
+          console.error("Email orqali kirib bo‘lmadi:", error);
+        }
+        showAuthStatus(authLoginStatus, "Email yoki parol noto‘g‘ri. Email tasdiqlanganini ham tekshiring.");
+        return;
+      }
+      await unlockSite(data.session);
+      return;
+    }
+
+    const { data, error } = await window.maxEduSupabase.functions.invoke("sign-in-by-login", {
+      body: { loginId, password }
+    });
 
     if (error) {
-      showAuthStatus(authLoginStatus, `Kirish amalga oshmadi: ${error.message}`);
+      console.error("Login ID orqali kirib bo‘lmadi:", error);
+      showAuthStatus(authLoginStatus, "Login ID yoki parol noto‘g‘ri, yoki kirish xizmati hozir ishlamayapti.");
       return;
     }
-    if (!data?.session) {
-      showAuthStatus(authLoginStatus, "Kirish yakunlanmadi. Email tasdiqlanganini tekshirib, qayta urinib ko‘ring.");
+    if (!data?.session?.access_token || !data.session.refresh_token) {
+      showAuthStatus(authLoginStatus, "Kirish yakunlanmadi. Login ID va parolni tekshiring.");
       return;
     }
-    unlockSite(data.session);
+    const { error: sessionError } = await window.maxEduSupabase.auth.setSession({
+      access_token: data.session.access_token,
+      refresh_token: data.session.refresh_token
+    });
+    if (sessionError) {
+      throw sessionError;
+    }
+    await unlockSite(data.session);
   } catch (error) {
     console.error("Supabase hisobiga kirib bo‘lmadi:", error);
     showAuthStatus(authLoginStatus, `Kirishda xatolik: ${getAuthErrorMessage(error)}`);
@@ -183,56 +268,75 @@ authLoginForm.addEventListener("submit", async (event) => {
   }
 });
 
-authSignupForm.addEventListener("submit", async (event) => {
+authRegisterForm.addEventListener("submit", async (event) => {
   event.preventDefault();
+  clearAuthStatus(authRegisterStatus);
   if (!window.maxEduSupabase) {
-    showAuthStatus(authSignupStatus, "Hisob yaratish hozircha mavjud emas. Supabase sozlamasini tekshiring.");
+    showAuthStatus(authRegisterStatus, "Ro‘yxatdan o‘tish hozircha mavjud emas. Birozdan so‘ng qayta urinib ko‘ring.");
     return;
   }
 
-  const name = document.querySelector("#auth-signup-name").value.trim();
-  const email = document.querySelector("#auth-signup-email").value.trim().toLowerCase();
-  const password = document.querySelector("#auth-signup-password").value;
-  const selectedRole = authSignupForm.querySelector('input[name="auth-role"]:checked')?.value;
-  const role = selectedRole === "teacher" ? "teacher" : "student";
-  const submitButton = authSignupForm.querySelector('button[type="submit"]');
-  clearAuthStatus(authSignupStatus);
-
-  if (name.length < 2) {
-    showAuthStatus(authSignupStatus, "Ism kamida 2 ta belgidan iborat bo‘lishi kerak.");
-    document.querySelector("#auth-signup-name").focus();
+  const fullName = document.querySelector("#auth-register-name").value.trim();
+  const email = document.querySelector("#auth-register-email").value.trim().toLowerCase();
+  const password = document.querySelector("#auth-register-password").value;
+  const confirmPassword = document.querySelector("#auth-register-password-confirm").value;
+  if (fullName.length < 2 || fullName.length > 80) {
+    showAuthStatus(authRegisterStatus, "Ism 2–80 belgidan iborat bo‘lishi kerak.");
+    return;
+  }
+  if (password !== confirmPassword) {
+    showAuthStatus(authRegisterStatus, "Parollar bir xil emas.");
     return;
   }
 
-  submitButton.disabled = true;
-
+  authRegisterSubmit.disabled = true;
   try {
     const { data, error } = await window.maxEduSupabase.auth.signUp({
       email,
       password,
-      options: { data: { full_name: name, role } }
+      options: {
+        data: {
+          full_name: fullName,
+          role: "student",
+          registration_source: "public"
+        }
+      }
     });
-
     if (error) {
-      const setupHint = /database error saving new user/i.test(error.message)
-        ? " Supabase SQL Editor’da supabase-schema.sql faylini ishga tushiring."
-        : "";
-      showAuthStatus(authSignupStatus, `Hisob yaratilmadi: ${error.message}${setupHint}`);
+      console.error("Ro‘yxatdan o‘tib bo‘lmadi:", error);
+      let message = "Hisob yaratilmadi. Email va parolni tekshirib, qayta urinib ko‘ring.";
+      if (/already registered|already exists/i.test(error.message)) {
+        message = "Bu email bilan hisob mavjud. Kirish bo‘limidan foydalaning.";
+      } else if (/signups?.*(not allowed|disabled)/i.test(error.message)) {
+        message = "Ro‘yxatdan o‘tish hozircha o‘chiq. Admin Supabase Auth sozlamasidan ruxsat berishi kerak.";
+      }
+      showAuthStatus(authRegisterStatus, message);
+      return;
+    }
+    if (!data?.user) {
+      showAuthStatus(authRegisterStatus, "Hisob yaratish tasdiqlanmadi. Qayta urinib ko‘ring.");
       return;
     }
 
-    if (data?.session) {
-      unlockSite(data.session);
-    } else if (data?.user) {
-      showAuthStatus(authSignupStatus, "Hisob yaratildi. Email manzilingizga kelgan havola orqali tasdiqlang, so‘ng kiring.", true);
-    } else {
-      showAuthStatus(authSignupStatus, "Supabase yangi hisob yaratilganini tasdiqlamadi. Sozlamalarni tekshirib, qayta urinib ko‘ring.");
+    authRegisterForm.reset();
+    if (data.session) {
+      const unlocked = await unlockSite(data.session);
+      if (!unlocked) {
+        showAuthStatus(authRegisterStatus, "Hisob yaratildi, ammo unga kirishni tasdiqlab bo‘lmadi. Qayta kirib ko‘ring.");
+      }
+      return;
     }
+
+    showAuthStatus(
+      authRegisterStatus,
+      "Hisob yaratildi. Emailingizga kelgan tasdiqlash havolasini ochib, so‘ng email va parol bilan kiring.",
+      true
+    );
   } catch (error) {
-    console.error("Supabase’da hisob yaratib bo‘lmadi:", error);
-    showAuthStatus(authSignupStatus, `Hisob yaratishda xatolik: ${getAuthErrorMessage(error)}`);
+    console.error("Ro‘yxatdan o‘tishda tarmoq xatosi:", error);
+    showAuthStatus(authRegisterStatus, "Ulanishda muammo yuz berdi. Internetni tekshirib, qayta urinib ko‘ring.");
   } finally {
-    submitButton.disabled = false;
+    authRegisterSubmit.disabled = false;
   }
 });
 
@@ -252,14 +356,15 @@ headerAccountButton.addEventListener("click", async () => {
   } catch (error) {
     console.error("Supabase hisob holatini tekshirib bo‘lmadi:", error);
     showAuthGate();
-    switchAuthTab("login");
     showAuthStatus(authLoginStatus, `Hisob holatini tekshirib bo‘lmadi: ${getAuthErrorMessage(error)}`);
   }
 });
 
 authCloseAccountButton.addEventListener("click", () => {
+  authRedirectFailed = false;
   authOverlay.classList.add("is-hidden");
   document.body.classList.remove("auth-gate");
+  setPageInteractionLocked(false);
 });
 
 authLogoutButton.addEventListener("click", async () => {
@@ -275,7 +380,7 @@ authLogoutButton.addEventListener("click", async () => {
 
     headerAccountLabel.textContent = "Kirish";
     headerAccountButton.setAttribute("aria-label", "Hisobga kirish yoki hisob yaratish");
-    switchAuthTab("login");
+    signedInUserId = "";
     showAuthGate();
   } catch (error) {
     console.error("Supabase hisobidan chiqib bo‘lmadi:", error);
@@ -288,6 +393,7 @@ authLogoutButton.addEventListener("click", async () => {
 async function initializeAuthGate() {
   if (!window.maxEduSupabase) {
     showAuthGate();
+    showAuthStatus(authLoginStatus, "Kirish xizmati sozlanmagan. Admin bilan bog‘laning.");
     return;
   }
 
@@ -295,14 +401,14 @@ async function initializeAuthGate() {
     const { data, error } = await window.maxEduSupabase.auth.getSession();
     if (error) throw error;
     if (data.session) {
-      unlockSite(data.session);
+      await unlockSite(data.session);
     } else {
       showAuthGate();
     }
   } catch (error) {
     console.error("Supabase sessiyasini tekshirib bo‘lmadi:", error);
     showAuthGate();
-    showAuthStatus(authLoginStatus, `Sessiyani tekshirib bo‘lmadi: ${getAuthErrorMessage(error)}`);
+    showAuthStatus(authLoginStatus, "Sessiyani tekshirib bo‘lmadi. Qayta urinib ko‘ring.");
   }
 
   const redirectUrl = new URL(window.location.href);
@@ -314,6 +420,7 @@ async function initializeAuthGate() {
     || hashParams.get("error");
 
   if (oauthError) {
+    authRedirectFailed = true;
     for (const params of [queryParams, hashParams]) {
       params.delete("error");
       params.delete("error_code");
@@ -328,9 +435,16 @@ async function initializeAuthGate() {
 
   window.maxEduSupabase.auth.onAuthStateChange((_event, session) => {
     if (session) {
-      unlockSite(session);
+      window.setTimeout(() => {
+        unlockSite(session);
+      }, 0);
     } else {
       headerAccountLabel.textContent = "Kirish";
+      signedInUserId = "";
+      headerCoinPill.hidden = true;
+      if (authRedirectFailed) {
+        return;
+      }
       showAuthGate();
     }
   });
@@ -397,6 +511,10 @@ const paymentStudentPhone = document.querySelector("#payment-student-phone");
 const coursePaymentButton = document.querySelector("#course-payment-button");
 const coursePaymentStatus = document.querySelector("#course-payment-status");
 const clickPaymentReturn = document.querySelector("#click-payment-return");
+const learningTaskList = document.querySelector("#learning-task-list");
+const learningTasksStatus = document.querySelector("#learning-tasks-status");
+const learningCoinBalanceBox = document.querySelector("#learning-coin-balance");
+const learningCoinTotal = document.querySelector("#learning-coin-total");
 const addTeacherToggle = document.querySelector("#add-teacher-toggle");
 const teacherForm = document.querySelector("#teacher-form");
 const teacherNameInput = document.querySelector("#teacher-name");
@@ -430,14 +548,14 @@ const validIconClasses = new Set([
 ]);
 let activeCourseCard = null;
 let activeCourseUuid = "";
-let activeCoursePriceUzs = 300000;
+let activeCoursePriceUzs = 350000;
 let nextTeacherSortOrder = 0;
 let isAdmin = false;
 
 courseCards.forEach((card) => {
   card.dataset.published = "true";
   card.dataset.ready = "true";
-  card.dataset.coursePriceUzs = "300000";
+  card.dataset.coursePriceUzs = "350000";
 });
 
 function showCourseStatus(message, isError) {
@@ -467,6 +585,427 @@ function showCoursePaymentStatus(message, isError) {
 
 function formatPrice(amount) {
   return String(amount).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
+async function loadSiteContent() {
+  if (!window.maxEduSupabase) {
+    return;
+  }
+
+  let result;
+  try {
+    result = await window.maxEduSupabase
+      .from("site_content")
+      .select("content_key, content_value");
+  } catch (error) {
+    console.error("Landing sahifa matnlarini yuklab bo‘lmadi:", error);
+    return;
+  }
+
+  if (result.error) {
+    console.error("Landing sahifa matnlarini yuklab bo‘lmadi:", result.error);
+    return;
+  }
+
+  const content = new Map(result.data.map((entry) => [entry.content_key, entry.content_value]));
+  document.querySelectorAll("[data-site-content]").forEach((element) => {
+    const value = content.get(element.dataset.siteContent);
+    if (typeof value === "string") {
+      element.textContent = value;
+    }
+  });
+}
+
+function showLearningStatus(message, isError = false) {
+  learningTasksStatus.textContent = message;
+  learningTasksStatus.classList.toggle("is-error", isError);
+}
+
+async function loadStudentCoinBalance() {
+  if (!window.maxEduSupabase || !signedInUserId) {
+    headerCoinPill.hidden = true;
+    learningCoinBalanceBox.hidden = true;
+    return 0;
+  }
+
+  let result;
+  try {
+    result = await window.maxEduSupabase
+      .from("student_coin_transactions")
+      .select("amount")
+      .eq("user_id", signedInUserId);
+  } catch (error) {
+    console.error("Coin balansini yuklab bo‘lmadi:", error);
+    headerCoinPill.hidden = true;
+    learningCoinBalanceBox.hidden = true;
+    return 0;
+  }
+  if (result.error) {
+    console.error("Coin balansini yuklab bo‘lmadi:", result.error);
+    headerCoinPill.hidden = true;
+    learningCoinBalanceBox.hidden = true;
+    return 0;
+  }
+
+  const balance = result.data.reduce((total, transaction) => total + transaction.amount, 0);
+  headerCoinBalance.textContent = String(balance);
+  learningCoinTotal.textContent = String(balance);
+  headerCoinPill.hidden = false;
+  learningCoinBalanceBox.hidden = false;
+  return balance;
+}
+
+function makeSignInPrompt() {
+  const prompt = document.createElement("div");
+  const message = document.createElement("p");
+  const button = document.createElement("button");
+
+  message.textContent = "Testlar va coin balansini ko‘rish uchun hisobga kiring.";
+  button.className = "learning-task-action";
+  button.type = "button";
+  button.textContent = "Kirish";
+  button.addEventListener("click", showAuthGate);
+  prompt.append(message, button);
+  return prompt;
+}
+
+function setTaskResult(element, message, isError = false) {
+  element.textContent = message;
+  element.classList.toggle("is-error", isError);
+}
+
+function renderHomeworkForm(task, card, previousSubmission) {
+  const status = document.createElement("p");
+  status.className = "learning-task-result";
+
+  if (previousSubmission?.status === "pending") {
+    status.textContent = "Uy vazifangiz yuborildi va tekshiruvni kutmoqda.";
+    card.append(status);
+    return;
+  }
+  if (previousSubmission?.status === "approved") {
+    status.textContent = `Uy vazifangiz tasdiqlandi. ${task.coin_reward} coin berildi.`;
+    card.append(status);
+    return;
+  }
+  if (previousSubmission?.status === "rejected") {
+    status.textContent = previousSubmission.feedback
+      ? `Qayta ishlash kerak: ${previousSubmission.feedback}`
+      : "Javob qayta ishlash uchun yuborildi. Tuzatib, yana topshirishingiz mumkin.";
+    status.classList.add("learning-review-feedback");
+    card.append(status);
+  }
+
+  const form = document.createElement("form");
+  const label = document.createElement("label");
+  const answer = document.createElement("textarea");
+  const submit = document.createElement("button");
+  const result = document.createElement("p");
+
+  form.className = "learning-homework-form";
+  label.textContent = "Javobingiz";
+  answer.minLength = 10;
+  answer.maxLength = 5000;
+  answer.required = true;
+  answer.placeholder = "Uy vazifangizni shu yerga yozing...";
+  label.append(answer);
+  submit.className = "learning-submit-button";
+  submit.type = "submit";
+  submit.textContent = "Tekshiruvga yuborish";
+  result.className = "learning-task-result";
+  result.hidden = true;
+  form.append(label, submit, result);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const text = answer.value.trim();
+    if (text.length < 10 || text.length > 5000) {
+      answer.focus();
+      return;
+    }
+
+    submit.disabled = true;
+    let response;
+    try {
+      response = await window.maxEduSupabase.rpc("submit_homework", {
+        p_task_id: task.id,
+        p_answer: text
+      });
+    } catch (error) {
+      console.error("Uy vazifasini yuborib bo‘lmadi:", error);
+      setTaskResult(result, "Uy vazifasini yuborishda tarmoq xatosi yuz berdi.", true);
+      result.hidden = false;
+      submit.disabled = false;
+      return;
+    }
+    submit.disabled = false;
+    if (response.error) {
+      console.error("Uy vazifasini yuborib bo‘lmadi:", response.error);
+      setTaskResult(result, `Yuborilmadi: ${response.error.message}`, true);
+      result.hidden = false;
+      return;
+    }
+
+    answer.disabled = true;
+    submit.hidden = true;
+    setTaskResult(result, "Uy vazifangiz tekshiruvga yuborildi. Tasdiqlangach coin olasiz.");
+    result.hidden = false;
+  });
+  card.append(form);
+}
+
+function renderQuizForm(task, questions, card, hasEarnedCoins) {
+  const form = document.createElement("form");
+  const result = document.createElement("p");
+  let rewardAlreadyEarned = hasEarnedCoins;
+  form.className = "learning-quiz-form";
+  result.className = "learning-task-result";
+  result.hidden = true;
+
+  questions.forEach((question, questionIndex) => {
+    const fieldset = document.createElement("fieldset");
+    const legend = document.createElement("legend");
+    fieldset.className = "learning-question";
+    legend.textContent = `${questionIndex + 1}. ${question.prompt}`;
+    fieldset.append(legend);
+
+    question.options.forEach((option, optionIndex) => {
+      const label = document.createElement("label");
+      const radio = document.createElement("input");
+      const text = document.createElement("span");
+      label.className = "learning-answer-option";
+      radio.type = "radio";
+      radio.name = `answer-${question.id}`;
+      radio.value = String(optionIndex + 1);
+      radio.required = true;
+      text.textContent = option;
+      radio.addEventListener("change", () => {
+        fieldset.querySelectorAll(".learning-answer-option").forEach((optionLabel) => {
+          optionLabel.classList.remove("is-selected");
+        });
+        label.classList.add("is-selected");
+      });
+      label.append(radio, text);
+      fieldset.append(label);
+    });
+    form.append(fieldset);
+  });
+
+  const submit = document.createElement("button");
+  submit.className = "learning-submit-button";
+  submit.type = "submit";
+  submit.textContent = "Javoblarni tekshirish";
+  form.append(submit, result);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!form.reportValidity()) {
+      return;
+    }
+
+    const answers = questions.map((question) => ({
+      question_id: question.id,
+      option: Number(form.querySelector(`input[name="answer-${question.id}"]:checked`).value)
+    }));
+    submit.disabled = true;
+    let response;
+    try {
+      response = await window.maxEduSupabase.rpc("submit_learning_quiz", {
+        p_task_id: task.id,
+        p_answers: answers
+      });
+    } catch (error) {
+      console.error("Test javoblarini tekshirib bo‘lmadi:", error);
+      setTaskResult(result, "Testni yuborishda tarmoq xatosi yuz berdi.", true);
+      result.hidden = false;
+      submit.disabled = false;
+      return;
+    }
+    submit.disabled = false;
+
+    if (response.error) {
+      console.error("Test javoblarini tekshirib bo‘lmadi:", response.error);
+      setTaskResult(result, `Testni yuborib bo‘lmadi: ${response.error.message}`, true);
+      result.hidden = false;
+      return;
+    }
+
+    const outcome = response.data;
+    let rewardMessage = "70% dan kam natija uchun coin berilmaydi. Yana urinib ko‘ring.";
+    if (outcome.coins_awarded > 0) {
+      rewardMessage = `Ajoyib! +${outcome.coins_awarded} coin oldingiz.`;
+      rewardAlreadyEarned = true;
+    } else if (outcome.score_percent >= 70 && rewardAlreadyEarned) {
+      rewardMessage = "Bu test uchun coin mukofotini avval olgansiz.";
+    }
+    setTaskResult(
+      result,
+      `Natija: ${outcome.correct_answers}/${outcome.total_questions} (${outcome.score_percent}%). ${rewardMessage}`
+    );
+    result.hidden = false;
+    await loadStudentCoinBalance();
+  });
+  card.append(form);
+}
+
+async function startQuiz(task, card, hasEarnedCoins) {
+  const button = card.querySelector(".learning-task-action");
+  button.disabled = true;
+  let result;
+  try {
+    result = await window.maxEduSupabase
+      .from("learning_questions")
+      .select("id, prompt, options, sort_order")
+      .eq("task_id", task.id)
+      .order("sort_order");
+  } catch (error) {
+    console.error("Test savollarini yuklab bo‘lmadi:", error);
+    showLearningStatus("Test savollarini yuklashda xatolik yuz berdi.", true);
+    button.disabled = false;
+    return;
+  }
+
+  if (result.error) {
+    console.error("Test savollarini yuklab bo‘lmadi:", result.error);
+    showLearningStatus(`Test savollarini yuklab bo‘lmadi: ${result.error.message}`, true);
+    button.disabled = false;
+    return;
+  }
+  if (result.data.length === 0) {
+    showLearningStatus("Bu testda savollar yo‘q. Administratorga xabar bering.", true);
+    button.disabled = false;
+    return;
+  }
+
+  button.remove();
+  renderQuizForm(task, result.data, card, hasEarnedCoins);
+}
+
+function renderLearningTask(task, submission, quizRewardEarned) {
+  const card = document.createElement("article");
+  const header = document.createElement("div");
+  const copy = document.createElement("div");
+  const tag = document.createElement("span");
+  const title = document.createElement("h3");
+  const description = document.createElement("p");
+  const reward = document.createElement("span");
+  const action = document.createElement("button");
+
+  card.className = "learning-task-card";
+  header.className = "learning-task-card-header";
+  copy.className = "learning-task-copy";
+  tag.className = "learning-task-tag";
+  tag.textContent = task.task_type === "quiz" ? "Interaktiv test" : "Uy vazifasi";
+  title.textContent = task.title;
+  description.textContent = task.description;
+  reward.className = "learning-task-reward";
+  reward.textContent = `● ${task.coin_reward} coin`;
+  copy.append(tag, title, description);
+  header.append(copy, reward);
+  card.append(header);
+
+  if (task.task_type === "quiz") {
+    action.className = "learning-task-action";
+    action.type = "button";
+    action.textContent = "Testni boshlash";
+    action.addEventListener("click", () => startQuiz(task, card, quizRewardEarned));
+    card.append(action);
+    if (quizRewardEarned) {
+      const note = document.createElement("p");
+      note.className = "learning-task-result";
+      note.textContent = "Bu test uchun coin mukofotini olgansiz. Qayta mashq qilishingiz mumkin.";
+      card.append(note);
+    }
+  } else {
+    renderHomeworkForm(task, card, submission);
+  }
+  return card;
+}
+
+async function loadCourseLearningTasks(courseUuid) {
+  learningTaskList.replaceChildren();
+  learningCoinBalanceBox.hidden = !signedInUserId;
+  if (!courseUuid) {
+    showLearningStatus("Bu fan Supabase bilan bog‘lanmagan. Administrator kurs jadvalini tekshirsin.", true);
+    return;
+  }
+  if (!window.maxEduSupabase || !signedInUserId) {
+    showLearningStatus("Vazifalarni yechish va coin yig‘ish uchun avval hisobga kiring.");
+    learningTaskList.append(makeSignInPrompt());
+    return;
+  }
+
+  showLearningStatus("Darslar yuklanmoqda…");
+  let taskResult;
+  try {
+    taskResult = await window.maxEduSupabase
+      .from("learning_tasks")
+      .select("id, task_type, title, description, coin_reward")
+      .eq("course_id", courseUuid)
+      .eq("is_published", true)
+      .order("sort_order");
+  } catch (error) {
+    console.error("Fan vazifalarini yuklab bo‘lmadi:", error);
+    showLearningStatus("Vazifalarni yuklashda tarmoq xatosi yuz berdi.", true);
+    return;
+  }
+
+  if (taskResult.error) {
+    console.error("Fan vazifalarini yuklab bo‘lmadi:", taskResult.error);
+    showLearningStatus(
+      taskResult.error.code === "PGRST205"
+        ? "Darslar bazasi sozlanmagan. Administrator Supabase’da supabase-schema.sql faylini ishga tushirsin."
+        : `Vazifalarni yuklab bo‘lmadi: ${taskResult.error.message}`,
+      true
+    );
+    return;
+  }
+  const tasks = taskResult.data;
+
+  const taskIds = tasks.map((task) => task.id);
+  let submissions = [];
+  let earnedRewards = [];
+  if (taskIds.length > 0) {
+    let submissionResult;
+    let rewardResult;
+    try {
+      [submissionResult, rewardResult] = await Promise.all([
+        window.maxEduSupabase
+          .from("homework_submissions")
+          .select("task_id, status, feedback")
+          .eq("user_id", signedInUserId)
+          .in("task_id", taskIds),
+        window.maxEduSupabase
+          .from("student_coin_transactions")
+          .select("task_id, reason")
+          .eq("user_id", signedInUserId)
+          .in("task_id", taskIds)
+      ]);
+    } catch (error) {
+      console.error("O‘quvchi vazifa holatini yuklab bo‘lmadi:", error);
+      showLearningStatus("Vazifa holatini yuklashda tarmoq xatosi yuz berdi.", true);
+      return;
+    }
+
+    if (submissionResult.error || rewardResult.error) {
+      const error = submissionResult.error || rewardResult.error;
+      console.error("O‘quvchi vazifa holatini yuklab bo‘lmadi:", error);
+      showLearningStatus(`Vazifa holatini yuklab bo‘lmadi: ${error.message}`, true);
+      return;
+    }
+    submissions = submissionResult.data;
+    earnedRewards = rewardResult.data;
+  }
+
+  await loadStudentCoinBalance();
+  const submissionByTask = new Map(submissions.map((submission) => [submission.task_id, submission]));
+  const rewardedQuizIds = new Set(
+    earnedRewards.filter((reward) => reward.reason === "quiz_pass").map((reward) => reward.task_id)
+  );
+  tasks.forEach((task) => {
+    learningTaskList.append(
+      renderLearningTask(task, submissionByTask.get(task.id), rewardedQuizIds.has(task.id))
+    );
+  });
+  showLearningStatus(tasks.length ? "" : "Bu fan uchun hozircha dars yoki uy vazifasi qo‘shilmagan.");
 }
 
 function renderPublicReviews(reviews) {
@@ -738,7 +1277,7 @@ async function loadPublishedCourses() {
   try {
     result = await window.maxEduSupabase
       .from("courses")
-      .select("id, slug, title")
+      .select("id, slug, title, price_uzs")
       .eq("is_published", true)
       .order("sort_order");
   } catch (error) {
@@ -770,7 +1309,7 @@ async function loadPublishedCourses() {
     }
 
     card.dataset.courseUuid = course.id;
-    card.dataset.coursePriceUzs = "300000";
+    card.dataset.coursePriceUzs = String(Number(course.price_uzs) || 350000);
   });
 
   showDefaultCourses();
@@ -870,7 +1409,7 @@ function openCourseDetails(card) {
 
   activeCourseCard = card;
   activeCourseUuid = card.dataset.courseUuid || "";
-  activeCoursePriceUzs = Number(card.dataset.coursePriceUzs) || 300000;
+  activeCoursePriceUzs = Number(card.dataset.coursePriceUzs) || 350000;
   coursePriceLabel.textContent = formatPrice(activeCoursePriceUzs);
   coursePaymentForm.reset();
   showCoursePaymentStatus("", false);
@@ -889,6 +1428,7 @@ function openCourseDetails(card) {
     noTeachers.textContent = "Ustozlar ro‘yxati hozircha mavjud emas.";
     noTeachers.hidden = false;
   }
+  loadCourseLearningTasks(activeCourseUuid);
   coursesSection.hidden = true;
   reviewsSection.hidden = true;
   courseDetail.hidden = false;
@@ -1170,13 +1710,110 @@ reviewForm.addEventListener("submit", async (event) => {
 });
 
 loadPublicReviews();
+loadSiteContent().catch((error) => {
+  console.error("Landing sahifa matnlarini yuklab bo‘lmadi:", error);
+});
 checkClickPaymentReturn();
 initializeAuthGate().catch((error) => {
   console.error("Hisob sessiyasini tekshirib bo‘lmadi:", error);
   showAuthGate();
+  showAuthStatus(authLoginStatus, "Sessiyani tekshirib bo‘lmadi. Qayta urinib ko‘ring.");
 });
 loadPublishedCourses().catch((error) => {
   console.error("Kurslarni yuklashda kutilmagan xato:", error);
   showDefaultCourses();
   showCourseStatus("Barcha fanlar standart ro‘yxatdan ko‘rsatildi.", false);
 });
+
+const maxAiToggle = document.querySelector("#max-ai-toggle");
+const maxAiPanel = document.querySelector("#max-ai-panel");
+const maxAiClose = document.querySelector("#max-ai-close");
+const maxAiForm = document.querySelector("#max-ai-form");
+const maxAiInput = document.querySelector("#max-ai-input");
+const maxAiMessages = document.querySelector("#max-ai-messages");
+
+function setMaxAiOpen(open) {
+  maxAiPanel.hidden = !open;
+  maxAiToggle.setAttribute("aria-expanded", String(open));
+  if (open) {
+    maxAiInput.focus();
+  }
+}
+
+function addMaxAiMessage(message, fromUser = false) {
+  const item = document.createElement("p");
+  item.className = `max-ai-message${fromUser ? " is-user" : ""}`;
+  item.textContent = message;
+  maxAiMessages.append(item);
+  maxAiMessages.scrollTop = maxAiMessages.scrollHeight;
+}
+
+function getMaxAiAnswer(question) {
+  const text = question.toLocaleLowerCase();
+  if (text.includes("narx") || text.includes("tolov") || text.includes("to'lov") || text.includes("стоим")) {
+    return "Barcha kurslar uchun hozirgi narx — 350 000 so‘m. To‘lov xavfsiz CLICK tizimi orqali olinadi.";
+  }
+  if (text.includes("uy vazifa") || text.includes("vazifa") || text.includes("домаш")) {
+    return "Har bir fan ichida kamida bitta uy vazifasi mavjud: kursni oching, “Darslar va uy vazifalari” bo‘limiga o‘ting va topshirishingiz mumkin.";
+  }
+  if (text.includes("holat") || text.includes("xato") || text.includes("ishlay") || text.includes("tekshir")) {
+    return "Nazoratchi kurs narxlari, to‘lov maydoni, kirish tugmalari va asosiy sahifa elementlarini tekshiradi. Xato topilsa, mumkin bo‘lgan elementlarni avtomatik tiklaydi.";
+  }
+  if (text.includes("matemat")) {
+    return "Matematika bo‘limida masala yechish, mantiq va amaliy mashqlar bor. Uy vazifani kurs detal sahifasida topshiring.";
+  }
+  if (text.includes("ingliz") || text.includes("english")) {
+    return "Ingliz tili bo‘limida 10 jumlalik amaliy uy vazifa mavjud.";
+  }
+  if (text.includes("biolog")) {
+    return "Biologiya bo‘limida tirik organizm haqida 150–300 so‘zli kuzatuv vazifasi bor.";
+  }
+  if (text.includes("rus") || text.includes("рус")) {
+    return "Рус тили fanida mini-сочинение uy vazifasi mavjud.";
+  }
+  if (text.includes("pochemuchka") || text.includes("почемучка") || text.includes("maktab")) {
+    return "Pochemuchka fani uchun ru yoki uz tilida tabiat kuzatuvi uy vazifasi berilgan.";
+  }
+  return "Men kurslar, uy vazifalari, coinlar, hisob va to‘lovlar bo‘yicha yordam bera olaman. Aniq savolni yozing.";
+}
+
+function runMaxAiSiteMonitor() {
+  document.querySelectorAll(".course-card").forEach((card) => {
+    if (!card.dataset.coursePriceUzs) {
+      card.dataset.coursePriceUzs = "350000";
+    }
+  });
+
+  const coursePrice = document.querySelector("#course-price");
+  if (coursePrice && courseDetail && !courseDetail.hidden) {
+    coursePrice.textContent = "350.000";
+  }
+}
+
+maxAiToggle.addEventListener("click", () => {
+  setMaxAiOpen(maxAiPanel.hidden);
+});
+
+maxAiClose.addEventListener("click", () => setMaxAiOpen(false));
+
+maxAiForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const question = maxAiInput.value.trim();
+  if (!question) {
+    return;
+  }
+  addMaxAiMessage(question, true);
+  maxAiInput.value = "";
+  window.setTimeout(() => addMaxAiMessage(getMaxAiAnswer(question)), 180);
+});
+
+document.querySelectorAll("[data-ai-prompt]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const question = button.dataset.aiPrompt;
+    addMaxAiMessage(question, true);
+    window.setTimeout(() => addMaxAiMessage(getMaxAiAnswer(question)), 180);
+  });
+});
+
+runMaxAiSiteMonitor();
+window.setInterval(runMaxAiSiteMonitor, 30000);

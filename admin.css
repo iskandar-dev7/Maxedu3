@@ -313,6 +313,11 @@ a {
   background: #eef2ff;
 }
 
+.admin-tab[hidden],
+.stats-grid[hidden] {
+  display: none;
+}
+
 .tab-icon {
   width: 24px;
   height: 24px;
@@ -579,9 +584,60 @@ a {
   grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
 }
 
-.add-student-form {
+.group-create-form,
+.group-list-panel {
   margin-bottom: 18px;
   padding: 18px;
+}
+
+.group-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.student-group-card {
+  padding: 12px;
+  background: #f8f9fd;
+  border: 1px solid var(--admin-line);
+  border-radius: 10px;
+}
+
+.student-group-card strong {
+  color: var(--admin-ink);
+  font-size: 12px;
+}
+
+.student-group-card p {
+  margin: 5px 0 0;
+  color: var(--admin-muted);
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.student-identity {
+  display: grid;
+  gap: 4px;
+}
+
+.student-identity strong {
+  color: var(--admin-ink);
+  font-size: 11px;
+}
+
+.student-identity small {
+  color: var(--admin-muted);
+  font-size: 10px;
+}
+
+.student-group-assignment {
+  display: grid;
+  min-width: 150px;
+  gap: 6px;
+}
+
+.student-group-assignment .save-row-button {
+  width: 100%;
 }
 
 .panel-title {
@@ -886,10 +942,6 @@ tbody tr:last-child td {
   .course-admin-teacher-form .form-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
-  .add-student-submit {
-    justify-self: start;
-  }
 }
 
 @media (max-width: 720px) {
@@ -990,8 +1042,7 @@ tbody tr:last-child td {
 
   .form-grid label,
   .form-grid input,
-  .form-grid select,
-  .add-student-submit {
+  .form-grid select {
     width: 100%;
   }
 
@@ -1051,7 +1102,293 @@ tbody tr:last-child td {
     font-size: 10px;
   }
 
-  .add-student-form {
+}
+
+.content-editor-form,
+.learning-task-form,
+.learning-admin-tasks,
+.homework-review-panel,
+.teacher-approval-panel {
+  margin-bottom: 16px;
+  padding: 18px;
+}
+
+.content-editor-fields {
+  display: grid;
+  gap: 13px;
+}
+
+.content-editor-field,
+.learning-task-form label,
+.learning-question-card label {
+  display: grid;
+  gap: 6px;
+  color: #59647a;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.content-editor-field small {
+  color: var(--admin-muted);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.content-editor-field input,
+.content-editor-field textarea,
+.learning-task-form input,
+.learning-task-form select,
+.learning-task-form textarea,
+.learning-question-card input,
+.learning-question-card select {
+  width: 100%;
+  min-width: 0;
+  min-height: 39px;
+  padding: 9px 10px;
+  border: 1px solid #e1e6ef;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--admin-ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.content-editor-field textarea,
+.learning-task-form textarea {
+  min-height: 74px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.content-editor-field input:focus,
+.content-editor-field textarea:focus,
+.learning-task-form input:focus,
+.learning-task-form select:focus,
+.learning-task-form textarea:focus,
+.learning-question-card input:focus,
+.learning-question-card select:focus {
+  border-color: #aebfff;
+  outline: 0;
+  box-shadow: 0 0 0 3px rgba(49, 94, 251, 0.08);
+}
+
+.content-editor-actions,
+.learning-question-editor-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.content-editor-status,
+.learning-admin-form-status {
+  margin: 0;
+  color: var(--admin-green);
+  font-size: 11px;
+}
+
+.content-editor-status.is-error,
+.learning-admin-form-status.is-error {
+  color: var(--admin-red);
+}
+
+.learning-task-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.learning-task-description-label {
+  grid-column: 1 / -1;
+}
+
+.learning-question-editor-wrap {
+  margin-top: 17px;
+  padding-top: 15px;
+  border-top: 1px solid var(--admin-line);
+}
+
+.learning-question-editor-wrap[hidden] {
+  display: none;
+}
+
+.learning-question-editor-heading {
+  margin: 0 0 13px;
+}
+
+.learning-question-editor-heading h4 {
+  margin: 0;
+  color: var(--admin-ink);
+  font-size: 13px;
+}
+
+.learning-question-editor-heading p {
+  margin: 4px 0 0;
+  color: var(--admin-muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.secondary-button {
+  min-height: 36px;
+  padding: 0 11px;
+  border: 1px solid #dfe5f0;
+  border-radius: 8px;
+  background: #fff;
+  color: #53617b;
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.secondary-button:hover {
+  border-color: #b7c5ff;
+  color: var(--admin-blue);
+}
+
+.learning-question-editor-list {
+  display: grid;
+  gap: 11px;
+}
+
+.learning-question-card {
+  display: grid;
+  gap: 11px;
+  padding: 13px;
+  border: 1px solid var(--admin-line);
+  border-radius: 11px;
+  background: #fbfcfe;
+}
+
+.learning-question-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.learning-question-card-heading strong {
+  color: var(--admin-ink);
+  font-size: 11px;
+}
+
+.learning-question-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.learning-admin-task-list,
+.homework-review-list,
+.teacher-approval-list {
+  display: grid;
+  gap: 10px;
+}
+
+.learning-admin-task,
+.homework-review-card,
+.teacher-approval-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px;
+  border: 1px solid var(--admin-line);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.learning-admin-task strong,
+.homework-review-card strong,
+.teacher-approval-row strong {
+  color: var(--admin-ink);
+  font-size: 12px;
+}
+
+.learning-admin-task p,
+.homework-review-card p,
+.teacher-approval-row p {
+  margin: 5px 0 0;
+  color: var(--admin-muted);
+  font-size: 10px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.learning-task-meta {
+  flex: 0 0 auto;
+  color: #9a6a13;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.homework-review-answer {
+  margin-top: 10px !important;
+  padding: 10px;
+  border-radius: 8px;
+  background: #f7f8fc;
+  color: #4c5870 !important;
+  font-size: 11px !important;
+}
+
+.homework-review-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 7px;
+}
+
+.teacher-approval-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--admin-muted);
+  font-size: 10px;
+}
+
+.teacher-approval-status input {
+  accent-color: var(--admin-blue);
+}
+
+@media (max-width: 720px) {
+  .content-editor-form,
+  .learning-task-form,
+  .learning-admin-tasks,
+  .homework-review-panel,
+  .teacher-approval-panel {
     padding: 14px;
+  }
+
+  .learning-task-form-grid,
+  .learning-question-options {
+    grid-template-columns: 1fr;
+  }
+
+  .learning-task-description-label {
+    grid-column: auto;
+  }
+
+  .content-editor-actions,
+  .learning-question-editor-heading,
+  .learning-admin-task,
+  .homework-review-card,
+  .teacher-approval-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .content-editor-actions .primary-button,
+  .learning-question-editor-heading .secondary-button {
+    width: 100%;
+  }
+
+  .homework-review-actions {
+    width: 100%;
+  }
+
+  .homework-review-actions button {
+    flex: 1;
   }
 }

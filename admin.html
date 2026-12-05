@@ -78,6 +78,14 @@
           <span class="tab-icon" aria-hidden="true">★</span>
           Fikrlar
         </button>
+        <button class="admin-tab" type="button" data-view="landing" aria-controls="landing-view">
+          <span class="tab-icon" aria-hidden="true">✎</span>
+          Bosh sahifa matni
+        </button>
+        <button class="admin-tab" type="button" data-view="learning" aria-controls="learning-view">
+          <span class="tab-icon" aria-hidden="true">✦</span>
+          Darslar va coinlar
+        </button>
       </nav>
       <div class="sidebar-note">
         <span class="note-icon" aria-hidden="true">i</span>
@@ -130,36 +138,71 @@
         <div class="view-heading">
           <div>
             <h2 id="students-title">O‘quvchilar ro‘yxati</h2>
-            <p>Yangi o‘quvchi qo‘shing yoki fan bo‘yicha ro‘yxatni ko‘ring.</p>
+            <p>O‘quvchilarni ko‘ring va ularni darajasiga mos guruhlarga biriktiring.</p>
           </div>
         </div>
 
-        <form class="panel add-student-form" id="student-form">
+        <form class="panel group-create-form" id="group-form">
           <div class="panel-title">
             <span class="panel-icon add-icon" aria-hidden="true">+</span>
             <div>
-              <h3>O‘quvchi qo‘shish</h3>
-              <p>O‘quvchini fanlardan biriga biriktiring.</p>
+              <h3>O‘quv guruhi yaratish</h3>
+              <p>Guruhga nom, fan va o‘quvchilar darajasini belgilang.</p>
             </div>
           </div>
           <div class="form-grid">
             <label>
-              O‘quvchi ismi
-              <input id="student-name" name="name" type="text" maxlength="80" placeholder="Ism va familiya" required>
+              Guruh nomi
+              <input id="group-name" type="text" maxlength="80" placeholder="Masalan, Algebra A" required>
             </label>
             <label>
-              Telefon raqami <span>(ixtiyoriy)</span>
-              <input id="student-phone" name="phone" type="tel" maxlength="24" placeholder="+998 90 123 45 67">
+              Daraja
+              <input id="group-level" type="text" maxlength="80" placeholder="Masalan, Boshlang‘ich / A1 / 5-sinf" required>
             </label>
             <label>
               Fan
-              <select id="student-course" name="courseId" required>
+              <select id="group-course" required>
                 <option value="">Fanni tanlang</option>
               </select>
             </label>
-            <button class="primary-button add-student-submit" type="submit">O‘quvchini qo‘shish</button>
+            <button class="primary-button" type="submit">Guruh yaratish</button>
           </div>
         </form>
+
+        <div class="panel group-list-panel">
+          <div class="table-toolbar">
+            <div>
+              <h3>Mavjud guruhlar</h3>
+              <p>Daraja va fan bo‘yicha o‘quvchilarni guruhlang.</p>
+            </div>
+          </div>
+          <div class="group-list" id="group-list"></div>
+          <p class="empty-state" id="groups-empty" hidden>Hozircha guruhlar yo‘q. Avval guruh yarating.</p>
+        </div>
+
+        <div class="panel table-panel">
+          <div class="table-toolbar">
+            <div>
+              <h3>Yaratilgan hisoblar</h3>
+              <p>Ro‘yxatdan o‘tgan hisoblar va IDlari shu yerda ko‘rinadi.</p>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">ID</th>
+                  <th scope="col">Ism</th>
+                  <th scope="col">Hisob turi</th>
+                  <th scope="col">Login ID</th>
+                  <th scope="col">Amal</th>
+                </tr>
+              </thead>
+              <tbody id="managed-account-rows"></tbody>
+            </table>
+            <p class="empty-state" id="managed-accounts-empty" hidden>Admin yaratgan hisoblar hozircha yo‘q.</p>
+          </div>
+        </div>
 
         <div class="panel table-panel">
           <div class="table-toolbar">
@@ -178,15 +221,17 @@
             <table>
               <thead>
                 <tr>
+                  <th scope="col">ID / Login</th>
                   <th scope="col">O‘quvchi</th>
                   <th scope="col">Telefon</th>
                   <th scope="col">Fan</th>
+                  <th scope="col">Guruh / daraja</th>
                   <th scope="col">Amal</th>
                 </tr>
               </thead>
               <tbody id="student-rows"></tbody>
             </table>
-            <p class="empty-state" id="students-empty" hidden>Hozircha o‘quvchilar yo‘q. Birinchi o‘quvchini qo‘shing.</p>
+            <p class="empty-state" id="students-empty" hidden>Hozircha o‘quvchilar yo‘q.</p>
           </div>
         </div>
       </section>
@@ -303,6 +348,104 @@
             </table>
             <p class="empty-state" id="reviews-admin-empty" hidden>Hozircha yangi fikrlar yo‘q.</p>
           </div>
+        </div>
+      </section>
+
+      <section class="admin-view" id="landing-view" aria-labelledby="landing-title" hidden>
+        <div class="view-heading">
+          <div>
+            <h2 id="landing-title">Bosh sahifa matnlari</h2>
+            <p>Bu yerda saqlangan matnlar saytning landing sahifasida ko‘rinadi. Matnlarni Supabase Studio’dagi site_content jadvalidan ham tahrirlash mumkin.</p>
+          </div>
+        </div>
+        <form class="panel content-editor-form" id="site-content-form">
+          <div class="content-editor-fields" id="site-content-fields"></div>
+          <div class="content-editor-actions">
+            <p class="content-editor-status" id="site-content-status" role="status" aria-live="polite"></p>
+            <button class="primary-button" type="submit">Matnlarni saqlash</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="admin-view" id="learning-view" aria-labelledby="learning-title" hidden>
+        <div class="view-heading">
+          <div>
+            <h2 id="learning-title">Darslar, testlar va coinlar</h2>
+            <p>Har bir testda 70% va undan yuqori natija uchun 5 coin bir marta beriladi. Uy vazifasi admin yoki tasdiqlangan ustoz tasdiqlagach 10 coin beradi.</p>
+          </div>
+        </div>
+
+        <form class="panel learning-task-form" id="learning-task-form">
+          <div class="panel-title">
+            <span class="panel-icon add-icon" aria-hidden="true">+</span>
+            <div>
+              <h3>Fan uchun yangi vazifa</h3>
+              <p>Testni yoki matnli uy vazifasini tanlang.</p>
+            </div>
+          </div>
+          <div class="learning-task-form-grid">
+            <label>
+              Fan
+              <select id="learning-course" required>
+                <option value="">Fanni tanlang</option>
+              </select>
+            </label>
+            <label>
+              Vazifa turi
+              <select id="learning-task-type" required>
+                <option value="quiz">Test</option>
+                <option value="homework">Uy vazifasi</option>
+              </select>
+            </label>
+            <label>
+              Vazifa nomi
+              <input id="learning-task-title" type="text" maxlength="120" placeholder="Masalan, Kasrlar bo‘yicha test" required>
+            </label>
+            <label>
+              Mukofot (coin)
+              <input id="learning-task-reward" type="number" min="0" max="100" step="1" value="5" required>
+            </label>
+            <label class="learning-task-description-label">
+              Ko‘rsatma
+              <textarea id="learning-task-description" rows="3" maxlength="1200" placeholder="O‘quvchiga vazifani tushuntiring..." required></textarea>
+            </label>
+          </div>
+          <div class="learning-question-editor-wrap" id="learning-question-editor-wrap">
+            <div class="learning-question-editor-heading">
+              <div>
+                <h4>Test savollari</h4>
+                <p>Har bir savolga 4 ta javob va bitta to‘g‘ri javob kiriting.</p>
+              </div>
+              <button class="secondary-button" id="add-learning-question" type="button">+ Savol qo‘shish</button>
+            </div>
+            <div class="learning-question-editor-list" id="learning-question-editor-list"></div>
+          </div>
+          <p class="learning-admin-form-status" id="learning-admin-form-status" role="status" aria-live="polite"></p>
+          <button class="primary-button" type="submit">Vazifani nashr qilish</button>
+        </form>
+
+        <div class="panel learning-admin-tasks">
+          <div class="table-toolbar">
+            <div><h3>Nashr qilingan vazifalar</h3><p>Vazifalar fan sahifalarida ko‘rinadi.</p></div>
+          </div>
+          <div class="learning-admin-task-list" id="learning-admin-task-list"></div>
+          <p class="empty-state" id="learning-admin-tasks-empty" hidden>Hozircha vazifalar qo‘shilmagan.</p>
+        </div>
+
+        <div class="panel homework-review-panel">
+          <div class="table-toolbar">
+            <div><h3>Uy vazifalarini tekshirish</h3><p>Tasdiqlangan javobga coin beriladi. Rad etilgan javobni o‘quvchi qayta topshira oladi.</p></div>
+          </div>
+          <div class="homework-review-list" id="homework-review-list"></div>
+          <p class="empty-state" id="homework-review-empty" hidden>Tekshirilishi kutilayotgan uy vazifalari yo‘q.</p>
+        </div>
+
+        <div class="panel teacher-approval-panel" id="teacher-approval-panel">
+          <div class="table-toolbar">
+            <div><h3>Ustozlarga tasdiqlash huquqi</h3><p>Faqat tasdiqlangan ustozlar uy vazifalarini ko‘rib, coin tasdiqlashi mumkin.</p></div>
+          </div>
+          <div class="teacher-approval-list" id="teacher-approval-list"></div>
+          <p class="empty-state" id="teacher-approval-empty" hidden>Ustoz profillari topilmadi.</p>
         </div>
       </section>
     </div>

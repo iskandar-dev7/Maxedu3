@@ -6,3 +6,12 @@ verify_jwt = false
 
 [functions.click-shop-api]
 verify_jwt = false
+
+[functions.sign-in-by-login]
+verify_jwt = false
+
+[functions.create-managed-account]
+verify_jwt = true
+
+[functions.delete-managed-account]
+verify_jwt = true

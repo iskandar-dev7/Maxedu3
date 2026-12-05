@@ -6,11 +6,15 @@ const loginPassword = document.querySelector("#admin-password");
 const loginError = document.querySelector("#login-error");
 const adminApp = document.querySelector("#admin-app");
 const logoutButton = document.querySelector("#admin-logout");
-const studentForm = document.querySelector("#student-form");
+const groupForm = document.querySelector("#group-form");
 const courseAdminList = document.querySelector("#course-admin-list");
-const studentNameInput = document.querySelector("#student-name");
-const studentPhoneInput = document.querySelector("#student-phone");
-const studentCourseInput = document.querySelector("#student-course");
+const groupNameInput = document.querySelector("#group-name");
+const groupLevelInput = document.querySelector("#group-level");
+const groupCourseInput = document.querySelector("#group-course");
+const groupList = document.querySelector("#group-list");
+const groupsEmpty = document.querySelector("#groups-empty");
+const managedAccountRows = document.querySelector("#managed-account-rows");
+const managedAccountsEmpty = document.querySelector("#managed-accounts-empty");
 const studentCourseFilter = document.querySelector("#student-course-filter");
 const attendanceDateInput = document.querySelector("#attendance-date");
 const attendanceCourseFilter = document.querySelector("#attendance-course-filter");
@@ -28,14 +32,67 @@ const paymentsEmpty = document.querySelector("#payments-empty");
 const reviewsEmpty = document.querySelector("#reviews-admin-empty");
 const adminStatus = document.querySelector("#admin-status");
 const pageTitle = document.querySelector("#page-title");
-const studentFormSubmit = studentForm.querySelector('button[type="submit"]');
+const siteContentForm = document.querySelector("#site-content-form");
+const siteContentFields = document.querySelector("#site-content-fields");
+const siteContentStatus = document.querySelector("#site-content-status");
+const learningTaskForm = document.querySelector("#learning-task-form");
+const learningCourseInput = document.querySelector("#learning-course");
+const learningTaskTypeInput = document.querySelector("#learning-task-type");
+const learningTaskTitleInput = document.querySelector("#learning-task-title");
+const learningTaskDescriptionInput = document.querySelector("#learning-task-description");
+const learningTaskRewardInput = document.querySelector("#learning-task-reward");
+const learningQuestionEditorWrap = document.querySelector("#learning-question-editor-wrap");
+const learningQuestionEditorList = document.querySelector("#learning-question-editor-list");
+const learningAdminFormStatus = document.querySelector("#learning-admin-form-status");
+const learningAdminTaskList = document.querySelector("#learning-admin-task-list");
+const learningAdminTasksEmpty = document.querySelector("#learning-admin-tasks-empty");
+const homeworkReviewList = document.querySelector("#homework-review-list");
+const homeworkReviewEmpty = document.querySelector("#homework-review-empty");
+const teacherApprovalPanel = document.querySelector("#teacher-approval-panel");
+const teacherApprovalList = document.querySelector("#teacher-approval-list");
+const teacherApprovalEmpty = document.querySelector("#teacher-approval-empty");
 
 const viewTitles = {
   students: "O‘quvchilar",
   courses: "Fanlar",
   attendance: "Davomat",
   payments: "To‘lovlar",
-  reviews: "Fikrlar"
+  reviews: "Fikrlar",
+  landing: "Bosh sahifa matni",
+  learning: "Darslar va coinlar"
+};
+const requiredTableColumns = {
+  courses: "id",
+  teachers: "id",
+  students: "auth_user_id, account_code, login_id",
+  profiles: "login_id, auth_email, account_code, is_provisioned",
+  student_groups: "id, name, level, course_id",
+  student_group_memberships: "student_id, group_id",
+  attendance: "id",
+  payments: "id",
+  reviews: "id",
+  site_content: "content_key",
+  learning_tasks: "id",
+  learning_questions: "id",
+  learning_answer_keys: "question_id",
+  learning_quiz_attempts: "id",
+  homework_submissions: "id",
+  student_coin_transactions: "id"
+};
+const siteContentLabels = {
+  hero_badge: "Hero belgisi",
+  hero_title: "Bosh sarlavha",
+  hero_description: "Bosh sahifa tavsifi",
+  hero_cta: "Asosiy tugma",
+  benefit_one_title: "Afzallik 1 sarlavhasi",
+  benefit_one_text: "Afzallik 1 matni",
+  benefit_two_title: "Afzallik 2 sarlavhasi",
+  benefit_two_text: "Afzallik 2 matni",
+  benefit_three_title: "Afzallik 3 sarlavhasi",
+  benefit_three_text: "Afzallik 3 matni",
+  courses_badge: "Fanlar belgisi",
+  courses_title: "Fanlar sarlavhasi",
+  courses_description: "Fanlar tavsifi"
 };
 const attendanceStatuses = [
   { value: "present", label: "Keldi" },
@@ -43,16 +100,31 @@ const attendanceStatuses = [
   { value: "absent", label: "Kelmagan" }
 ];
 let courses = [];
+let studentGroups = [];
+let managedAccounts = [];
 let courseTeachers = [];
 let students = [];
 let attendanceRecords = [];
 let paymentRecords = [];
 let reviewRecords = [];
 let activeView = "students";
+let currentUserId = "";
+let isAdmin = false;
+let learningTasks = [];
 
-function showStatus(message, isError) {
+function showStatus(message, isError = false) {
   adminStatus.textContent = message;
   adminStatus.classList.toggle("is-error", isError);
+}
+
+function showSiteContentStatus(message, isError = false) {
+  siteContentStatus.textContent = message;
+  siteContentStatus.classList.toggle("is-error", isError);
+}
+
+function showLearningAdminFormStatus(message, isError = false) {
+  learningAdminFormStatus.textContent = message;
+  learningAdminFormStatus.classList.toggle("is-error", isError);
 }
 
 async function signOut() {
@@ -90,13 +162,12 @@ async function runDatabaseRequest(request, failureMessage) {
   }
 }
 
-async function verifyRequiredTables() {
-  const requiredTables = ["courses", "teachers", "students", "attendance", "payments", "reviews"];
+async function verifyRequiredTables(tableColumns = requiredTableColumns) {
   let checks;
 
   try {
-    checks = await Promise.all(requiredTables.map(async (table) => {
-      const { error } = await client.from(table).select("id").limit(1);
+    checks = await Promise.all(Object.entries(tableColumns).map(async ([table, column]) => {
+      const { error } = await client.from(table).select(column).limit(1);
       return { table, error };
     }));
   } catch (error) {
@@ -170,6 +241,322 @@ function fillCourseOptions(select, includeAll) {
   courses.forEach((course) => {
     select.append(createOption(course.id, course.title));
   });
+}
+
+function renderSiteContent(entries) {
+  siteContentFields.replaceChildren();
+  entries.forEach((entry) => {
+    const label = document.createElement("label");
+    const title = document.createElement("span");
+    const help = document.createElement("small");
+    const textarea = document.createElement("textarea");
+
+    label.className = "content-editor-field";
+    title.textContent = siteContentLabels[entry.content_key] || entry.label;
+    help.textContent = `Supabase kaliti: ${entry.content_key}`;
+    textarea.name = entry.content_key;
+    textarea.value = entry.content_value;
+    textarea.maxLength = 2000;
+    textarea.rows = entry.content_value.length > 150 ? 4 : 2;
+    textarea.required = true;
+    label.append(title, textarea, help);
+    siteContentFields.append(label);
+  });
+}
+
+async function refreshSiteContent() {
+  const result = await runDatabaseRequest(
+    client.from("site_content").select("content_key, label, content_value").order("content_key"),
+    "Landing matnlarini yuklab bo‘lmadi"
+  );
+  if (!result) {
+    showSiteContentStatus(adminStatus.textContent, true);
+    return false;
+  }
+  renderSiteContent(result.data);
+  showSiteContentStatus("");
+  return true;
+}
+
+function addLearningQuestionEditor() {
+  const card = document.createElement("fieldset");
+  const heading = document.createElement("div");
+  const title = document.createElement("strong");
+  const removeButton = document.createElement("button");
+  const promptLabel = document.createElement("label");
+  const prompt = document.createElement("textarea");
+  const options = document.createElement("div");
+  const correctLabel = document.createElement("label");
+  const correctOption = document.createElement("select");
+
+  card.className = "learning-question-card";
+  heading.className = "learning-question-card-heading";
+  title.textContent = `Savol ${learningQuestionEditorList.children.length + 1}`;
+  removeButton.className = "danger-button";
+  removeButton.type = "button";
+  removeButton.textContent = "O‘chirish";
+  removeButton.addEventListener("click", () => {
+    card.remove();
+    Array.from(learningQuestionEditorList.children).forEach((questionCard, index) => {
+      questionCard.querySelector(".learning-question-card-heading strong").textContent = `Savol ${index + 1}`;
+    });
+  });
+  heading.append(title, removeButton);
+
+  promptLabel.textContent = "Savol matni";
+  prompt.name = "prompt";
+  prompt.maxLength = 500;
+  prompt.rows = 2;
+  prompt.required = true;
+  prompt.placeholder = "Savolni kiriting";
+  promptLabel.append(prompt);
+
+  options.className = "learning-question-options";
+  ["A", "B", "C", "D"].forEach((letter, index) => {
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    label.textContent = `${letter} javob`;
+    input.name = "option";
+    input.type = "text";
+    input.maxLength = 200;
+    input.required = true;
+    input.placeholder = `${letter} variant`;
+    input.dataset.optionIndex = String(index);
+    label.append(input);
+    options.append(label);
+  });
+
+  correctLabel.textContent = "To‘g‘ri javob";
+  correctOption.name = "correct_option";
+  correctOption.required = true;
+  [1, 2, 3, 4].forEach((option) => {
+    correctOption.append(createOption(String(option), `${option} - ${String.fromCharCode(64 + option)}`));
+  });
+  correctLabel.append(correctOption);
+  card.append(heading, promptLabel, options, correctLabel);
+  learningQuestionEditorList.append(card);
+}
+
+function updateLearningTaskType() {
+  const isQuiz = learningTaskTypeInput.value === "quiz";
+  learningQuestionEditorWrap.hidden = !isQuiz;
+  learningTaskRewardInput.value = isQuiz ? "5" : "10";
+  learningTaskRewardInput.max = "100";
+  if (isQuiz && learningQuestionEditorList.children.length === 0) {
+    addLearningQuestionEditor();
+  }
+}
+
+function renderLearningAdminTasks() {
+  learningAdminTaskList.replaceChildren();
+  learningAdminTasksEmpty.hidden = learningTasks.length > 0;
+  learningTasks.forEach((task) => {
+    const row = document.createElement("article");
+    const copy = document.createElement("div");
+    const title = document.createElement("strong");
+    const details = document.createElement("p");
+    const toggle = document.createElement("button");
+
+    row.className = "learning-admin-task";
+    title.textContent = task.title;
+    details.textContent = `${getCourseName(task.course_id)} · ${task.task_type === "quiz" ? "Test" : "Uy vazifasi"} · ${task.coin_reward} coin`;
+    copy.append(title, details);
+    toggle.className = task.is_published ? "danger-button" : "save-row-button";
+    toggle.type = "button";
+    toggle.textContent = task.is_published ? "Yashirish" : "Nashr qilish";
+    toggle.addEventListener("click", async () => {
+      toggle.disabled = true;
+      const result = await runDatabaseRequest(
+        client.from("learning_tasks").update({ is_published: !task.is_published }).eq("id", task.id),
+        "Vazifa holatini o‘zgartirib bo‘lmadi"
+      );
+      if (!result) {
+        toggle.disabled = false;
+        return;
+      }
+      await refreshLearningAdminTasks();
+    });
+    row.append(copy, toggle);
+    learningAdminTaskList.append(row);
+  });
+}
+
+async function refreshLearningAdminTasks() {
+  const result = await runDatabaseRequest(
+    client.from("learning_tasks")
+      .select("id, course_id, task_type, title, description, coin_reward, is_published, created_at")
+      .order("created_at", { ascending: false }),
+    "Darslar va testlarni yuklab bo‘lmadi"
+  );
+  if (!result) {
+    return false;
+  }
+  learningTasks = result.data;
+  renderLearningAdminTasks();
+  return true;
+}
+
+async function reviewHomework(submission, approved, feedbackInput, button) {
+  button.disabled = true;
+  const feedback = feedbackInput.value.trim();
+  const result = await runDatabaseRequest(
+    client.rpc("review_homework", {
+      p_submission_id: submission.id,
+      p_approved: approved,
+      p_feedback: feedback || null
+    }),
+    "Uy vazifasini tekshirib bo‘lmadi"
+  );
+  if (!result) {
+    button.disabled = false;
+    return;
+  }
+
+  showStatus(
+    approved
+      ? `Uy vazifasi tasdiqlandi. O‘quvchiga ${result.data?.coins_awarded || 0} coin berildi.`
+      : "Uy vazifasi qayta ishlash uchun qaytarildi.",
+    false
+  );
+  await refreshHomeworkReviews();
+}
+
+async function refreshHomeworkReviews() {
+  const result = await runDatabaseRequest(
+    client.from("homework_submissions")
+      .select("id, task_id, user_id, answer, status, created_at")
+      .eq("status", "pending")
+      .order("created_at"),
+    "Uy vazifalarini yuklab bo‘lmadi"
+  );
+  if (!result) {
+    return false;
+  }
+
+  homeworkReviewList.replaceChildren();
+  homeworkReviewEmpty.hidden = result.data.length > 0;
+  const taskById = new Map(learningTasks.map((task) => [task.id, task]));
+  result.data.forEach((submission) => {
+    const card = document.createElement("article");
+    const copy = document.createElement("div");
+    const title = document.createElement("strong");
+    const student = document.createElement("p");
+    const answer = document.createElement("p");
+    const feedback = document.createElement("textarea");
+    const actions = document.createElement("div");
+    const approveButton = document.createElement("button");
+    const rejectButton = document.createElement("button");
+    const task = taskById.get(submission.task_id);
+
+    card.className = "homework-review-card";
+    title.textContent = task?.title || "Noma’lum uy vazifasi";
+    student.textContent = `O‘quvchi ID: ${submission.user_id.slice(0, 8)} · ${getCourseName(task?.course_id || "")}`;
+    answer.className = "homework-review-answer";
+    answer.textContent = submission.answer;
+    feedback.maxLength = 1000;
+    feedback.rows = 2;
+    feedback.placeholder = "Rad etilsa, o‘quvchiga tavsiya yozing (ixtiyoriy)";
+    actions.className = "homework-review-actions";
+    approveButton.className = "save-row-button";
+    approveButton.type = "button";
+    approveButton.textContent = "Tasdiqlash";
+    approveButton.addEventListener("click", () => reviewHomework(submission, true, feedback, approveButton));
+    rejectButton.className = "danger-button";
+    rejectButton.type = "button";
+    rejectButton.textContent = "Qaytarish";
+    rejectButton.addEventListener("click", () => reviewHomework(submission, false, feedback, rejectButton));
+    actions.append(approveButton, rejectButton);
+    copy.append(title, student, answer, feedback, actions);
+    card.append(copy);
+    homeworkReviewList.append(card);
+  });
+  return true;
+}
+
+async function refreshTeacherApprovals() {
+  teacherApprovalPanel.hidden = !isAdmin;
+  if (!isAdmin) {
+    return true;
+  }
+
+  const result = await runDatabaseRequest(
+    client.from("profiles")
+      .select("id, full_name, is_teacher_approved")
+      .eq("role", "teacher")
+      .order("full_name"),
+    "Ustozlarni yuklab bo‘lmadi"
+  );
+  if (!result) {
+    return false;
+  }
+
+  teacherApprovalList.replaceChildren();
+  teacherApprovalEmpty.hidden = result.data.length > 0;
+  result.data.forEach((profile) => {
+    const row = document.createElement("div");
+    const copy = document.createElement("div");
+    const name = document.createElement("strong");
+    const id = document.createElement("p");
+    const label = document.createElement("label");
+    const checkbox = document.createElement("input");
+    row.className = "teacher-approval-row";
+    name.textContent = profile.full_name || "Ismsiz ustoz";
+    id.textContent = `Hisob ID: ${profile.id.slice(0, 8)}`;
+    copy.append(name, id);
+    label.className = "teacher-approval-status";
+    checkbox.type = "checkbox";
+    checkbox.checked = profile.is_teacher_approved;
+    checkbox.setAttribute("aria-label", `${name.textContent} uy vazifalarini tekshirish huquqi`);
+    label.append(checkbox, document.createTextNode(
+      profile.is_teacher_approved ? "Tekshiruvchi sifatida tasdiqlangan" : "Tekshiruvchi sifatida tasdiqlash"
+    ));
+    checkbox.addEventListener("change", async () => {
+      checkbox.disabled = true;
+      const updateResult = await runDatabaseRequest(
+        client.from("profiles").update({ is_teacher_approved: checkbox.checked }).eq("id", profile.id),
+        "Ustoz ruxsatini o‘zgartirib bo‘lmadi"
+      );
+      if (!updateResult) {
+        checkbox.checked = !checkbox.checked;
+      } else {
+        showStatus(
+          checkbox.checked ? "Ustoz uy vazifalarini tekshirish huquqiga ega bo‘ldi." : "Ustozning tekshirish huquqi olib tashlandi.",
+          false
+        );
+      }
+      checkbox.disabled = false;
+    });
+    row.append(copy, label);
+    teacherApprovalList.append(row);
+  });
+  return true;
+}
+
+async function loadLearningAdminView() {
+  learningTaskForm.hidden = !isAdmin;
+  document.querySelector(".learning-admin-tasks").hidden = !isAdmin;
+  teacherApprovalPanel.hidden = !isAdmin;
+
+  if (isAdmin) {
+    if (!(await refreshLearningAdminTasks())) {
+      return false;
+    }
+    const results = await Promise.all([refreshHomeworkReviews(), refreshTeacherApprovals()]);
+    return results.every(Boolean);
+  }
+
+  if (!(await refreshLearningAdminTasks())) {
+    return false;
+  }
+  return refreshHomeworkReviews();
+}
+
+function collectLearningQuestions() {
+  return Array.from(learningQuestionEditorList.querySelectorAll(".learning-question-card")).map((card) => ({
+    prompt: card.querySelector('[name="prompt"]').value.trim(),
+    options: Array.from(card.querySelectorAll('[name="option"]')).map((input) => input.value.trim()),
+    correct_option: Number(card.querySelector('[name="correct_option"]').value)
+  }));
 }
 
 function getCourseName(courseId) {
@@ -344,6 +731,71 @@ function studentsForFilter(filter) {
   return students.filter((student) => filter === "all" || student.course_id === filter);
 }
 
+function getGroupName(groupId) {
+  const group = studentGroups.find((item) => item.id === groupId);
+  return group ? `${group.name} · ${group.level}` : "Guruhsiz";
+}
+
+function renderGroups() {
+  groupList.replaceChildren();
+  groupsEmpty.hidden = studentGroups.length > 0;
+  studentGroups.forEach((group) => {
+    const card = document.createElement("article");
+    const title = document.createElement("strong");
+    const details = document.createElement("p");
+    const memberCount = students.filter((student) => student.group_id === group.id).length;
+    card.className = "student-group-card";
+    title.textContent = group.name;
+    details.textContent = `${group.level} · ${getCourseName(group.course_id)} · ${memberCount} o‘quvchi`;
+    card.append(title, details);
+    groupList.append(card);
+  });
+}
+
+function renderManagedAccounts() {
+  managedAccountRows.replaceChildren();
+  managedAccountsEmpty.hidden = managedAccounts.length > 0;
+
+  managedAccounts.forEach((account) => {
+    const row = document.createElement("tr");
+    const removeButton = document.createElement("button");
+    removeButton.className = "danger-button";
+    removeButton.type = "button";
+    removeButton.textContent = "O‘chirish";
+    removeButton.setAttribute("aria-label", `${account.full_name || account.login_id} hisobini o‘chirish`);
+    removeButton.addEventListener("click", async () => {
+      const accountName = account.full_name || account.login_id;
+      if (!window.confirm(`${accountName} hisobini butunlay o‘chirasizmi?`)) {
+        return;
+      }
+
+      removeButton.disabled = true;
+      const result = await runDatabaseRequest(
+        client.functions.invoke("delete-managed-account", {
+          body: { userId: account.id }
+        }),
+        "Foydalanuvchi hisobini o‘chirib bo‘lmadi"
+      );
+      if (!result) {
+        removeButton.disabled = false;
+        return;
+      }
+
+      if (await refreshAll()) {
+        showStatus(`${accountName} hisobi o‘chirildi.`, false);
+      }
+    });
+    row.append(
+      makeCell(account.account_code),
+      makeCell(account.full_name || "Ism ko‘rsatilmagan"),
+      makeCell(account.role === "teacher" ? "Ustoz" : "O‘quvchi"),
+      makeCell(account.login_id || "—"),
+      makeCell(removeButton)
+    );
+    managedAccountRows.append(row);
+  });
+}
+
 function renderStudents() {
   const filteredStudents = studentsForFilter(studentCourseFilter.value);
   studentRows.replaceChildren();
@@ -352,11 +804,65 @@ function renderStudents() {
 
   filteredStudents.forEach((student) => {
     const row = document.createElement("tr");
+    const identity = document.createElement("div");
+    const accountCode = document.createElement("strong");
+    const loginId = document.createElement("small");
     const name = document.createElement("span");
     const removeButton = document.createElement("button");
+    const groupCell = document.createElement("div");
+    const groupSelect = makeTableSelect(
+      [
+        { value: "", label: "Guruhni tanlang" },
+        ...studentGroups
+          .filter((group) => group.course_id === student.course_id)
+          .map((group) => ({
+            value: group.id,
+            label: `${group.name} · ${group.level}`
+          }))
+      ],
+      student.group_id || "",
+      "table-select"
+    );
+    const saveGroupButton = document.createElement("button");
+
+    identity.className = "student-identity";
+    accountCode.textContent = student.account_code || "ID yo‘q";
+    loginId.textContent = student.login_id || "Hisob yaratilmagan";
+    identity.append(accountCode, loginId);
 
     name.className = "student-name";
     name.textContent = student.full_name;
+    groupCell.className = "student-group-assignment";
+    saveGroupButton.className = "save-row-button";
+    saveGroupButton.type = "button";
+    saveGroupButton.textContent = "Guruhni saqlash";
+    saveGroupButton.disabled = groupSelect.options.length < 2;
+    saveGroupButton.addEventListener("click", async () => {
+      saveGroupButton.disabled = true;
+      const request = groupSelect.value
+        ? client.from("student_group_memberships").upsert(
+          { student_id: student.id, group_id: groupSelect.value },
+          { onConflict: "student_id" }
+        )
+        : client.from("student_group_memberships").delete().eq("student_id", student.id);
+      const result = await runDatabaseRequest(request, "O‘quvchini guruhga biriktirib bo‘lmadi");
+      saveGroupButton.disabled = false;
+      if (!result) {
+        return;
+      }
+
+      student.group_id = groupSelect.value || null;
+      renderGroups();
+      renderStudents();
+      showStatus(
+        student.group_id
+          ? `${student.full_name} ${getGroupName(student.group_id)} guruhiga biriktirildi.`
+          : `${student.full_name} guruhdan chiqarildi.`,
+        false
+      );
+    });
+    groupCell.append(groupSelect, saveGroupButton);
+
     removeButton.className = "danger-button";
     removeButton.type = "button";
     removeButton.textContent = "O‘chirish";
@@ -367,24 +873,36 @@ function renderStudents() {
       }
 
       removeButton.disabled = true;
-      const deleteResult = await runDatabaseRequest(
-        client.from("students").delete().eq("id", student.id),
-        "O‘quvchini o‘chirib bo‘lmadi"
-      );
+      let deleteResult;
+      if (student.auth_user_id) {
+        deleteResult = await runDatabaseRequest(
+          client.functions.invoke("delete-managed-account", {
+            body: { userId: student.auth_user_id }
+          }),
+          "O‘quvchi hisobini o‘chirib bo‘lmadi"
+        );
+      } else {
+        deleteResult = await runDatabaseRequest(
+          client.from("students").delete().eq("id", student.id),
+          "O‘quvchini o‘chirib bo‘lmadi"
+        );
+      }
       if (!deleteResult) {
         removeButton.disabled = false;
         return;
       }
 
       if (await refreshAll()) {
-        showStatus("O‘quvchi va unga tegishli davomat hamda to‘lov yozuvlari o‘chirildi.", false);
+        showStatus("O‘quvchi hisobi va unga tegishli yozuvlar o‘chirildi.", false);
       }
     });
 
     row.append(
+      makeCell(identity),
       makeCell(name),
       makeCell(student.phone || "—"),
       makeCell(makeCourseChip(student.course_id)),
+      makeCell(groupCell),
       makeCell(removeButton)
     );
     studentRows.append(row);
@@ -625,16 +1143,62 @@ function renderReviews() {
 }
 
 async function refreshStudents() {
+  const [studentResult, membershipResult] = await Promise.all([
+    runDatabaseRequest(
+      client.from("students")
+        .select("id, full_name, phone, course_id, auth_user_id, account_code, login_id")
+        .order("full_name"),
+      "O‘quvchilarni yuklab bo‘lmadi"
+    ),
+    runDatabaseRequest(
+      client.from("student_group_memberships").select("student_id, group_id"),
+      "O‘quvchilar guruhlarini yuklab bo‘lmadi"
+    )
+  ]);
+  if (!studentResult || !membershipResult) {
+    return false;
+  }
+
+  const groupByStudent = new Map(
+    membershipResult.data.map((membership) => [membership.student_id, membership.group_id])
+  );
+  students = studentResult.data.map((student) => ({
+    ...student,
+    group_id: groupByStudent.get(student.id) || null
+  }));
+  renderGroups();
+  renderStudents();
+  return true;
+}
+
+async function refreshGroups() {
   const result = await runDatabaseRequest(
-    client.from("students").select("id, full_name, phone, course_id").order("full_name"),
-    "O‘quvchilarni yuklab bo‘lmadi"
+    client.from("student_groups")
+      .select("id, name, level, course_id")
+      .order("name"),
+    "O‘quv guruhlarini yuklab bo‘lmadi"
   );
   if (!result) {
     return false;
   }
+  studentGroups = result.data;
+  renderGroups();
+  return true;
+}
 
-  students = result.data;
-  renderStudents();
+async function refreshManagedAccounts() {
+  const result = await runDatabaseRequest(
+    client.from("profiles")
+      .select("id, full_name, role, account_code, login_id")
+      .eq("is_provisioned", true)
+      .order("created_at", { ascending: false }),
+    "Yaratilgan hisoblarni yuklab bo‘lmadi"
+  );
+  if (!result) {
+    return false;
+  }
+  managedAccounts = result.data;
+  renderManagedAccounts();
   return true;
 }
 
@@ -736,17 +1300,23 @@ async function refreshStats() {
 }
 
 async function refreshAll() {
-  const studentsLoaded = await refreshStudents();
-  if (!studentsLoaded) {
+  const groupsLoaded = await refreshGroups();
+  if (!groupsLoaded) {
     return false;
   }
-  const results = await Promise.all([refreshAttendance(), refreshPayments(), refreshStats()]);
+  const results = await Promise.all([
+    refreshStudents(),
+    refreshManagedAccounts(),
+    refreshAttendance(),
+    refreshPayments(),
+    refreshStats()
+  ]);
   return results.every(Boolean);
 }
 
 async function initializeAdmin(user) {
   const profileResult = await runDatabaseRequest(
-    client.from("profiles").select("role").eq("id", user.id).maybeSingle(),
+    client.from("profiles").select("role, is_teacher_approved").eq("id", user.id).maybeSingle(),
     "Admin profilini tekshirib bo‘lmadi"
   );
   if (!profileResult) {
@@ -755,12 +1325,21 @@ async function initializeAdmin(user) {
   }
 
   const profile = profileResult.data;
-  if (!profile || profile.role !== "admin") {
-    showLoginError("Bu hisobda admin huquqi yo‘q. profiles jadvalidagi role qiymatini admin qilib belgilang.");
+  isAdmin = profile?.role === "admin";
+  const isApprovedTeacher = profile?.role === "teacher" && profile.is_teacher_approved === true;
+  if (!isAdmin && !isApprovedTeacher) {
+    showLoginError("Bu hisobda admin yoki tasdiqlangan ustoz huquqi yo‘q.");
     return false;
   }
 
-  if (!(await verifyRequiredTables())) {
+  const teacherTableColumns = {
+    courses: "id",
+    learning_tasks: "id",
+    learning_questions: "id",
+    homework_submissions: "id",
+    student_coin_transactions: "id"
+  };
+  if (!(await verifyRequiredTables(isAdmin ? requiredTableColumns : teacherTableColumns))) {
     return false;
   }
 
@@ -774,17 +1353,34 @@ async function initializeAdmin(user) {
   }
 
   courses = coursesResult.data;
-  if (!(await refreshCourseTeachers())) {
-    showLoginError(adminStatus.textContent);
-    return false;
+  currentUserId = user.id;
+  if (isAdmin) {
+    if (!(await refreshCourseTeachers())) {
+      showLoginError(adminStatus.textContent);
+      return false;
+    }
+    fillCourseOptions(groupCourseInput, false);
+    fillCourseOptions(studentCourseFilter, true);
+    fillCourseOptions(attendanceCourseFilter, true);
+    fillCourseOptions(paymentCourseFilter, true);
+    fillCourseOptions(learningCourseInput, false);
+    groupForm.querySelector('button[type="submit"]').disabled = courses.length === 0;
+  } else {
+    document.querySelectorAll('.admin-tab:not([data-view="learning"])').forEach((tab) => {
+      tab.hidden = true;
+    });
+    document.querySelector(".stats-grid").hidden = true;
+    learningTaskForm.hidden = true;
+    document.querySelector(".learning-admin-tasks").hidden = true;
+    teacherApprovalPanel.hidden = true;
   }
-  fillCourseOptions(studentCourseInput, false);
-  fillCourseOptions(studentCourseFilter, true);
-  fillCourseOptions(attendanceCourseFilter, true);
-  fillCourseOptions(paymentCourseFilter, true);
-  studentFormSubmit.disabled = courses.length === 0;
+
   showAdminApp();
-  await refreshAll();
+  if (isAdmin) {
+    await refreshAll();
+  } else {
+    document.querySelector('.admin-tab[data-view="learning"]').click();
+  }
   if (courses.length === 0) {
     showStatus("Supabase’da nashr qilingan fanlar topilmadi.", true);
   }
@@ -873,45 +1469,134 @@ document.querySelectorAll(".admin-tab").forEach((tab) => {
       await refreshPayments();
     } else if (activeView === "reviews") {
       await refreshReviews();
+    } else if (activeView === "landing") {
+      await refreshSiteContent();
+    } else if (activeView === "learning") {
+      await loadLearningAdminView();
     }
   });
 });
 
-studentForm.addEventListener("submit", async (event) => {
+siteContentForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  const fullName = studentNameInput.value.trim();
-  const courseId = studentCourseInput.value;
-
-  if (!fullName) {
-    showStatus("O‘quvchining ismini kiriting.", true);
-    studentNameInput.focus();
-    return;
-  }
-  if (!courses.some((course) => course.id === courseId)) {
-    showStatus("O‘quvchi uchun fanni tanlang.", true);
-    studentCourseInput.focus();
+  if (!isAdmin) {
+    showSiteContentStatus("Faqat administrator landing matnlarini tahrirlay oladi.", true);
     return;
   }
 
-  studentFormSubmit.disabled = true;
-  const insertResult = await runDatabaseRequest(
-    client.from("students").insert({
-      full_name: fullName,
-      phone: studentPhoneInput.value.trim() || null,
-      course_id: courseId
-    }),
-    "O‘quvchini qo‘shib bo‘lmadi"
+  const updates = Array.from(siteContentFields.querySelectorAll("textarea")).map((textarea) => ({
+    content_key: textarea.name,
+    label: siteContentLabels[textarea.name] || textarea.name,
+    content_value: textarea.value.trim(),
+    updated_at: new Date().toISOString(),
+    updated_by: currentUserId
+  }));
+  const submitButton = siteContentForm.querySelector('button[type="submit"]');
+  submitButton.disabled = true;
+  const result = await runDatabaseRequest(
+    client.from("site_content").upsert(updates, { onConflict: "content_key" }),
+    "Landing matnlarini saqlab bo‘lmadi"
   );
-  studentFormSubmit.disabled = false;
+  submitButton.disabled = false;
+  if (result) {
+    showSiteContentStatus("Landing matnlari Supabase’da saqlandi.");
+  } else {
+    showSiteContentStatus(adminStatus.textContent, true);
+  }
+});
 
-  if (!insertResult) {
+document.querySelector("#add-learning-question").addEventListener("click", addLearningQuestionEditor);
+learningTaskTypeInput.addEventListener("change", updateLearningTaskType);
+updateLearningTaskType();
+
+learningTaskForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!isAdmin) {
+    showLearningAdminFormStatus("Faqat administrator yangi vazifa qo‘sha oladi.", true);
     return;
   }
 
-  studentForm.reset();
-  studentCourseFilter.value = "all";
-  if (await refreshAll()) {
-    showStatus(`${fullName} ro‘yxatga qo‘shildi.`, false);
+  const courseId = learningCourseInput.value;
+  const taskType = learningTaskTypeInput.value;
+  const title = learningTaskTitleInput.value.trim();
+  const description = learningTaskDescriptionInput.value.trim();
+  const reward = Number(learningTaskRewardInput.value);
+  const questions = taskType === "quiz" ? collectLearningQuestions() : [];
+
+  if (!courses.some((course) => course.id === courseId)) {
+    showLearningAdminFormStatus("Fanni tanlang.", true);
+    learningCourseInput.focus();
+    return;
+  }
+  if (!title || !description || !Number.isInteger(reward) || reward < 1 || reward > 100) {
+    showLearningAdminFormStatus("Nom, ko‘rsatma va 1–100 oralig‘idagi coin miqdorini tekshiring.", true);
+    return;
+  }
+  if (taskType === "quiz" && (
+    questions.length === 0
+    || questions.some((question) =>
+      !question.prompt
+      || question.options.length !== 4
+      || question.options.some((option) => !option)
+      || question.correct_option < 1
+      || question.correct_option > 4)
+  )) {
+    showLearningAdminFormStatus("Har bir test savolida savol matni, 4 ta javob va to‘g‘ri variantni kiriting.", true);
+    return;
+  }
+
+  const submitButton = learningTaskForm.querySelector('button[type="submit"]');
+  submitButton.disabled = true;
+  showLearningAdminFormStatus("");
+  const result = await runDatabaseRequest(
+    client.rpc("create_learning_task", {
+      p_course_id: courseId,
+      p_task_type: taskType,
+      p_title: title,
+      p_description: description,
+      p_coin_reward: reward,
+      p_questions: questions
+    }),
+    "Vazifani yaratib bo‘lmadi"
+  );
+  submitButton.disabled = false;
+  if (!result) {
+    showLearningAdminFormStatus(adminStatus.textContent, true);
+    return;
+  }
+
+  learningTaskForm.reset();
+  learningQuestionEditorList.replaceChildren();
+  updateLearningTaskType();
+  showLearningAdminFormStatus("Vazifa Supabase’da saqlandi va fan sahifasida ko‘rinadi.");
+  await Promise.all([refreshLearningAdminTasks(), refreshHomeworkReviews()]);
+});
+
+groupForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const name = groupNameInput.value.trim();
+  const level = groupLevelInput.value.trim();
+  const courseId = groupCourseInput.value;
+  if (!name || !level || !courses.some((course) => course.id === courseId)) {
+    showStatus("Guruh nomi, darajasi va fanini to‘ldiring.", true);
+    return;
+  }
+
+  const submitButton = groupForm.querySelector('button[type="submit"]');
+  submitButton.disabled = true;
+  const result = await runDatabaseRequest(
+    client.from("student_groups").insert({ name, level, course_id: courseId }),
+    "Guruh yaratib bo‘lmadi"
+  );
+  submitButton.disabled = false;
+  if (!result) {
+    return;
+  }
+
+  groupForm.reset();
+  if (await refreshGroups()) {
+    renderStudents();
+    showStatus(`${name} guruhi (${level}) yaratildi.`, false);
   }
 });
 
